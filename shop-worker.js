@@ -1,0 +1,406 @@
+// Pipe Ref shop: sells PDF books through Razorpay, with a books admin.  Custom domain: shop.piperef.net
+// Built from worker/src by worker/build.py; paste the built shop-worker.js into Cloudflare.
+//
+// Public
+//  GET  /api/books                     live catalog for piperef.net
+//  GET  /api/books/<id>/cover|preview  cover image, free preview PDF
+//  POST /api/book/order   {book, name, email, cur:'INR'|'USD'}
+//  POST /api/book/verify  {order_id, payment_id, signature}
+//  POST /api/book/webhook (Razorpay: payment.captured, order.paid)
+//  POST /api/book/resend  {email}
+//  GET  /api/book/dl?t=…  stamped PDF
+//  GET  /api/jobs?c=in|all&days=1..7   daily engineering job alerts
+// Admin (header X-Admin-Key = ADMIN_KEY)
+//  GET  /admin                         the admin page
+//  GET  /api/admin/books   POST /api/admin/books (multipart)   POST /api/admin/books/<id>/delete
+//  GET  /api/admin/orders
+//  GET  /api/admin/jobs   POST /api/admin/jobs/run|post|hide|unhide|delete
+//
+// Settings: Secrets RZP_KEY_ID, RZP_KEY_SECRET, RZP_WEBHOOK_SECRET, DL_SECRET, ADMIN_KEY (20+ characters), RESEND_API_KEY (optional), JOOBLE_KEYS (job alerts, see jobs section)
+//           KV binding ORDERS.  Variables (optional): MAIL_FROM, TEST_INR_PAISE (e.g. 100 makes every INR price ₹1 for testing)
+
+const ORIGINS = ['https://piperef.net', 'https://www.piperef.net'];
+const SHOP = 'https://shop.piperef.net';
+const SITE_PAGE = id => `https://piperef.net/books.html#${id}`;
+const LINK_DAYS = 7, MAX_DL = 5;
+let CORS = {};
+
+const json = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...CORS, ...h } });
+const enc = new TextEncoder();
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+async function hmac(secret, msg) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', k, enc.encode(msg)));
+}
+function same(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; }
+const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f<>]/g, '').trim().slice(0, n);
+const validEmail = e => /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(e);
+const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const getCat = async env => (await env.ORDERS.get('cat', { type: 'json' })) || [];
+const putCat = (env, c) => env.ORDERS.put('cat', JSON.stringify(c));
+const publicBook = b => ({ id: b.id, title: b.title, kicker: b.kicker, desc: b.desc, points: b.points, contents: b.contents, pages: b.pages, preview_pages: b.preview_pages,
+  inr: b.inr, mrp_inr: b.mrp_inr, usd: b.usd, mrp_usd: b.mrp_usd, cover: `${SHOP}/api/books/${b.id}/cover?v=${b.updated}`, preview: `${SHOP}/api/books/${b.id}/preview?v=${b.updated}`, updated: b.updated });
+
+async function getOrder(env, id) { const v = await env.ORDERS.get('o:' + id); return v ? JSON.parse(v) : null; }
+async function putOrder(env, o) { await env.ORDERS.put('o:' + o.id, JSON.stringify(o), { metadata: { t: o.created, b: o.book, p: o.paidAt ? 1 : 0 } }); }
+async function linkFor(env, o) { const exp = o.paidAt + LINK_DAYS * 864e5, p = `${o.id}.${exp}`; return `${SHOP}/api/book/dl?t=${p}.${(await hmac(env.DL_SECRET, p)).slice(0, 32)}`; }
+
+async function markPaid(env, orderId, paymentId) {
+  const o = await getOrder(env, orderId);
+  if (!o) return null;
+  if (!o.paidAt) { o.paidAt = Date.now(); o.paymentId = paymentId; o.status = 'paid'; o.dl = 0; await putOrder(env, o); await env.ORDERS.put('e:' + o.email.toLowerCase() + ':' + o.id, '1'); }
+  if (!o.mailed && await sendMail(env, o)) { o.mailed = Date.now(); await putOrder(env, o); }
+  return o;
+}
+async function sendMail(env, o) {
+  if (!env.RESEND_API_KEY) return false;
+  const url = await linkFor(env, o), t = escH(o.title || 'your book');
+  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#0F1B2D;max-width:520px">
+    <h2 style="margin:0 0 12px">Your copy of ${t}</h2><p>Hello ${escH(o.name)},</p><p>Thank you for your purchase. Download your copy here:</p>
+    <p><a href="${url}" style="display:inline-block;background:#1D4ED8;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Download the PDF</a></p>
+    <p style="font-size:13px;color:#555">The link works for ${LINK_DAYS} days and up to ${MAX_DL} downloads. Your copy is licensed to you (${escH(o.email)}); please do not share it.<br>Order ${o.id} · Payment ${o.paymentId}</p>
+    <p style="font-size:13px;color:#555">Problems with the download? Email contact.piperef@gmail.com with your order number.</p><p>Pipe Ref · piperef.net</p></div>`;
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ from: env.MAIL_FROM || 'Pipe Ref <books@piperef.net>', to: [o.email], subject: `Your download: ${o.title || 'Pipe Ref book'}`, html }) });
+  return r.ok;
+}
+
+// per-buyer stamp: an incremental update appended to the stored PDF (tiny CPU, no re-parsing)
+function pdfStr(s) { return '(' + s.replace(/[^\x20-\x7e]/g, '?').replace(/([\\()])/g, '\\$1') + ')'; }
+function stampTail(map, text) {
+  const F = map.size, S = map.size + 1, Q = map.size + 2, out = [], off = {}; let len = map.len;
+  const add = s => { out.push(s); len += s.length; };
+  add('\n');
+  off[F] = len; add(`${F} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n`);
+  const qs = 'q\n'; off[Q] = len; add(`${Q} 0 obj\n<< /Length ${qs.length} >>\nstream\n${qs}\nendstream\nendobj\n`);
+  const body = `Q q BT /PRWM 6.5 Tf 0.45 0.5 0.56 rg 1 0 0 1 48 11 Tm ${pdfStr(text)} Tj ET Q\n`;
+  off[S] = len; add(`${S} 0 obj\n<< /Length ${body.length} >>\nstream\n${body}\nendstream\nendobj\n`);
+  for (const p of map.pages) { off[p.n] = len; add(`${p.n} ${p.g} obj\n${p.t.replaceAll('{S}', S).replaceAll('{F}', F).replaceAll('{Q}', Q)}\nendobj\n`); }
+  const gens = Object.fromEntries(map.pages.map(p => [p.n, p.g])), nums = Object.keys(off).map(Number).sort((a, b) => a - b);
+  const xref = len; let x = 'xref\n';
+  for (let i = 0; i < nums.length;) { let j = i; while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j++; x += `${nums[i]} ${j - i + 1}\n`; for (let k = i; k <= j; k++) x += `${String(off[nums[k]]).padStart(10, '0')} ${String(gens[nums[k]] || 0).padStart(5, '0')} n \n`; i = j + 1; }
+  add(x);
+  add(`trailer\n<< /Size ${map.size + 3} /Root ${map.root}${map.info ? ` /Info ${map.info}` : ''}${map.id ? ` /ID ${map.id}` : ''} /Prev ${map.prev} >>\nstartxref\n${xref}\n%%EOF\n`);
+  const s = out.join(''), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255; return b;
+}
+
+async function adminOK(req, env) {
+  if (!env.ADMIN_KEY || env.ADMIN_KEY.length < 16) return 'off';
+  const ip = req.headers.get('CF-Connecting-IP') || '-', fk = `fail:${new Date().toISOString().slice(0, 10)}:${ip}`;
+  const fails = +(await env.ORDERS.get(fk) || 0);
+  if (fails >= 10) return 'locked';
+  if (same(await hmac('k', req.headers.get('X-Admin-Key') || ''), await hmac('k', env.ADMIN_KEY))) return 'ok';
+  await env.ORDERS.put(fk, String(fails + 1), { expirationTtl: 172800 });
+  return 'bad';
+}
+const slug = s => String(s).toLowerCase().replace(/(\w)&(\w)/g, '$1$2').replace(/&/g, ' and ').normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'book';
+const money = (v, max) => { const n = Math.round(parseFloat(v) * 100) / 100; return isFinite(n) && n >= 0 && n <= max ? n : 0; };
+
+// ---------- jobs: daily engineering job alerts from the Jooble API, plus jobs you post yourself ----------
+// Secret JOOBLE_KEYS = JSON of one key per country site, e.g. {"in":"…","ae":"…","sa":"…"}  (each Jooble country site issues its own key).
+// Cron trigger (Worker > Settings > Trigger events): */10 0-3 * * *   → small batches each 10 minutes between 05:30 and 09:30 IST.
+const JOB_COUNTRIES = { in: 'India', ae: 'United Arab Emirates', sa: 'Saudi Arabia', qa: 'Qatar', om: 'Oman', kw: 'Kuwait', bh: 'Bahrain', uk: 'United Kingdom', us: 'United States', ca: 'Canada', au: 'Australia', my: 'Malaysia', sg: 'Singapore', de: 'Germany', nl: 'Netherlands', no: 'Norway', za: 'South Africa', ng: 'Nigeria', eg: 'Egypt', pl: 'Poland', es: 'Spain', it: 'Italy', fr: 'France', br: 'Brazil', mx: 'Mexico', id: 'Indonesia', ph: 'Philippines', nz: 'New Zealand', ie: 'Ireland' };
+const JOB_DISC = { piping: 'Piping', mech: 'Mechanical', process: 'Process', inst: 'Instrumentation', elec: 'Electrical', civil: 'Civil & structural', project: 'Project', other: 'Other engineering' };
+const JOB_QUERIES = [['piping engineer', 'piping'], ['piping designer', 'piping'], ['mechanical engineer', 'mech'], ['process engineer', 'process'], ['instrumentation engineer', 'inst'], ['electrical engineer', 'elec'], ['civil engineer', 'civil'], ['structural engineer', 'civil'], ['project engineer', 'project']];
+const JOB_TITLE_OK = /engineer|designer|draughts|drafts|drafter|technician|checker|inspector|planner|specialist|lead|manager|supervisor|modeller|modeler|estimator|coordinator|analyst/i;
+const JOB_BATCH = 8, JOB_DAYS = 7, JOB_PER_SHARD = 150;
+const jday = (d = Date.now()) => new Date(d).toISOString().slice(0, 10);
+const jkeys = async env => { let k = {}; try { k = JSON.parse(env.JOOBLE_KEYS || '{}'); } catch {} Object.assign(k, (await env.ORDERS.get('jobs:keys', { type: 'json' })) || {}); return Object.fromEntries(Object.entries(k).filter(([c, v]) => JOB_COUNTRIES[c] && typeof v === 'string' && v.length > 8)); };
+async function testKey(c, key) {
+  try { const r = await fetch(`${jhost(c)}/api/${key}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ keywords: 'engineer', location: JOB_COUNTRIES[c], page: 1, ResultOnPage: 1 }) });
+    return r.ok ? '' : r.status === 403 ? 'Jooble did not accept this key for ' + JOB_COUNTRIES[c] : 'Jooble answered HTTP ' + r.status; } catch (e) { return 'Could not reach Jooble'; } }
+const jhost = c => c === 'us' ? 'https://jooble.org' : `https://${c}.jooble.org`;
+const decodeEnt = s => s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n));
+const plain = (s, n) => clean(decodeEnt(String(s ?? '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' '), n);
+function discOf(title, fallback) {
+  const t = title.toLowerCase();
+  if (/piping|pipe stress|pipeline/.test(t)) return 'piping';
+  if (/instrument|control system|c&i|i&c/.test(t)) return 'inst';
+  if (/electrical/.test(t)) return 'elec';
+  if (/process|chemical/.test(t)) return 'process';
+  if (/civil|structural|steel/.test(t)) return 'civil';
+  if (/mechanical|rotating|static equipment|hvac/.test(t)) return 'mech';
+  if (/project/.test(t)) return 'project';
+  return fallback || 'other';
+}
+const safeUrl = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
+async function jobStatus(env) { return (await env.ORDERS.get('jobs:status', { type: 'json' })) || {}; }
+
+// One batch: build today's queue on the first run of the day, then take JOB_BATCH queries off it.
+async function runJobs(env, force) {
+  const keys = await jkeys(env), today = jday(), st = await jobStatus(env);
+  if (!Object.keys(keys).length) { st.error = 'No Jooble keys yet: paste them in Admin > Jobs.'; await env.ORDERS.put('jobs:status', JSON.stringify(st)); return st; }
+  if (st.day !== today || (force === 'restart')) {
+    st.day = today; st.queue = []; st.errors = []; st.added = {}; st.error = '';
+    for (const c of Object.keys(keys)) for (let i = 0; i < JOB_QUERIES.length; i++) st.queue.push([c, i]);
+  }
+  const batch = (st.queue || []).splice(0, JOB_BATCH);
+  if (!batch.length) { st.lastRun = Date.now(); await env.ORDERS.put('jobs:status', JSON.stringify(st)); return st; }
+  const found = {};
+  await Promise.all(batch.map(async ([c, qi]) => {
+    const [kw, disc] = JOB_QUERIES[qi];
+    try {
+      const r = await fetch(`${jhost(c)}/api/${keys[c]}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ keywords: kw, location: JOB_COUNTRIES[c], page: 1, ResultOnPage: 20 }) });
+      if (!r.ok) { st.errors.push(`${c} "${kw}": HTTP ${r.status}${r.status === 403 ? ' (wrong key for this country site)' : r.status === 429 ? ' (daily limit reached)' : ''}`); return; }
+      const d = await r.json();
+      for (const j of (d.jobs || [])) {
+        const title = plain(j.title, 140), url = safeUrl(j.link);
+        if (!title || !url || !JOB_TITLE_OK.test(title)) continue;
+        (found[c] ||= []).push({ id: 'j' + String(j.id || '').replace(/\D/g, '').slice(0, 20), t: title, co: plain(j.company, 100), loc: plain(j.location, 100), c, d: discOf(title, disc),
+          s: plain(j.snippet, 260), sal: plain(j.salary, 60), ty: plain(j.type, 40), up: Date.parse(j.updated) || Date.now(), u: url, src: 'Jooble', f: today });
+      }
+    } catch (e) { st.errors.push(`${c} "${kw}": ${String(e.message || e).slice(0, 80)}`); }
+  }));
+  for (const [c, list] of Object.entries(found)) {
+    const seenK = `jobs:seen:${c}`, seen = (await env.ORDERS.get(seenK, { type: 'json' })) || {};
+    const cut = jday(Date.now() - JOB_DAYS * 864e5);
+    for (const k in seen) if (seen[k] < cut) delete seen[k];
+    const shK = `jobs:d:${today}:${c}`, shard = (await env.ORDERS.get(shK, { type: 'json' })) || [];
+    const sig = j => (j.t + '|' + j.co).toLowerCase();
+    let n = 0;
+    for (const j of list) {
+      if (shard.length >= JOB_PER_SHARD) break;
+      if (seen[j.id] || seen[sig(j)]) continue;
+      seen[j.id] = seen[sig(j)] = today; shard.push(j); n++;
+    }
+    st.added[c] = (st.added[c] || 0) + n;
+    await env.ORDERS.put(shK, JSON.stringify(shard), { expirationTtl: (JOB_DAYS + 2) * 86400 });
+    await env.ORDERS.put(seenK, JSON.stringify(seen));
+  }
+  st.lastRun = Date.now(); st.errors = (st.errors || []).slice(-30);
+  if (!st.queue.length) st.doneAt = Date.now();
+  await env.ORDERS.put('jobs:status', JSON.stringify(st));
+  await env.ORDERS.put('jobs:ver', String(Date.now()));
+  return st;
+}
+
+// Public: shards are joined as text (no parsing) so the request stays cheap; the page de-duplicates.
+async function jobsFeed(env, cc, days) {
+  const keys = await jkeys(env), manual = (await env.ORDERS.get('jobs:manual', { type: 'json' })) || [], hide = (await env.ORDERS.get('jobs:hide', { type: 'json' })) || [];
+  const live = new Set([...Object.keys(keys), ...manual.map(j => j.c)]);
+  const cs = cc === 'all' ? [...live] : live.has(cc) ? [cc] : [];
+  const ds = Array.from({ length: days }, (_, i) => jday(Date.now() - i * 864e5));
+  const gets = []; for (const d of ds) for (const c of cs) gets.push(env.ORDERS.get(`jobs:d:${d}:${c}`));
+  const parts = (await Promise.all(gets)).filter(s => s && s.length > 2).map(s => s.slice(1, -1));
+  const mcut = Date.now() - 30 * 864e5;
+  const man = manual.filter(j => j.up > mcut && (cc === 'all' || j.c === cc)).map(j => JSON.stringify(j));
+  const st = await jobStatus(env);
+  const countries = [...live].map(c => ({ c, n: JOB_COUNTRIES[c] })).sort((a, b) => a.n.localeCompare(b.n));
+  return `{"updated":${JSON.stringify(st.doneAt || st.lastRun || null)},"countries":${JSON.stringify(countries)},"disc":${JSON.stringify(JOB_DISC)},"hide":${JSON.stringify(hide)},"jobs":[${[...man, ...parts].join(',')}]}`;
+}
+
+async function jobsAdmin(req, env, path) {
+  if (req.method === 'GET' && path === '/api/admin/jobs') {
+    const st = await jobStatus(env), keys = await jkeys(env);
+    const manual = (await env.ORDERS.get('jobs:manual', { type: 'json' })) || [];
+    let today = []; for (const c of Object.keys(keys)) today.push(...((await env.ORDERS.get(`jobs:d:${jday()}:${c}`, { type: 'json' })) || []));
+    const hide = (await env.ORDERS.get('jobs:hide', { type: 'json' })) || [];
+    return json({ status: { ...st, queue: (st.queue || []).length }, countries: Object.keys(keys).map(c => [c, JOB_COUNTRIES[c]]), all: JOB_COUNTRIES, disc: JOB_DISC, manual, today: today.slice(0, 300), hide });
+  }
+  if (req.method === 'POST' && path === '/api/admin/jobs/keys') {
+    const b = await req.json().catch(() => ({})), saved = (await env.ORDERS.get('jobs:keys', { type: 'json' })) || {}, msgs = [];
+    for (const [c, v] of Object.entries(b.keys || {})) {
+      if (!JOB_COUNTRIES[c]) continue; const key = clean(v, 80).replace(/[^\w-]/g, '');
+      if (!key) continue;
+      const bad = await testKey(c, key);
+      if (bad) msgs.push(bad); else { saved[c] = key; msgs.push(JOB_COUNTRIES[c] + ' key works'); }
+    }
+    for (const c of (b.remove || [])) delete saved[c];
+    await env.ORDERS.put('jobs:keys', JSON.stringify(saved));
+    return json({ message: msgs.join('. ') || 'Saved.' });
+  }
+  if (req.method === 'POST' && path === '/api/admin/jobs/run') {
+    const b = await req.json().catch(() => ({}));
+    const st = await runJobs(env, b.restart ? 'restart' : '');
+    return json({ message: st.error || `Fetched a batch. ${(st.queue || []).length} searches left today.`, status: { ...st, queue: (st.queue || []).length } });
+  }
+  if (req.method === 'POST' && path === '/api/admin/jobs/post') {
+    const b = await req.json().catch(() => ({}));
+    const c = JOB_COUNTRIES[b.c] ? b.c : '', u = safeUrl(clean(b.u, 600)), t = clean(b.t, 140);
+    if (!t || !c || !u) return json({ message: 'Enter a title, country and an application link starting with https://' }, 400);
+    const manual = (await env.ORDERS.get('jobs:manual', { type: 'json' })) || [];
+    const j = { id: 'm' + Date.now().toString(36), t, co: clean(b.co, 100), loc: clean(b.loc, 100), c, d: JOB_DISC[b.d] ? b.d : discOf(t), s: clean(b.s, 600), sal: clean(b.sal, 60), ty: clean(b.ty, 40), up: Date.now(), u, src: 'Pipe Ref', f: jday(), pin: !!b.pin };
+    manual.unshift(j); await env.ORDERS.put('jobs:manual', JSON.stringify(manual.slice(0, 200))); await env.ORDERS.put('jobs:ver', String(Date.now()));
+    return json({ message: 'Job posted.', job: j });
+  }
+  let m = path.match(/^\/api\/admin\/jobs\/(hide|unhide|delete)$/);
+  if (req.method === 'POST' && m) {
+    const b = await req.json().catch(() => ({})), id = clean(b.id, 30);
+    if (m[1] === 'delete') { const manual = ((await env.ORDERS.get('jobs:manual', { type: 'json' })) || []).filter(j => j.id !== id); await env.ORDERS.put('jobs:manual', JSON.stringify(manual)); await env.ORDERS.put('jobs:ver', String(Date.now())); return json({ message: 'Deleted.' }); }
+    let hide = (await env.ORDERS.get('jobs:hide', { type: 'json' })) || [];
+    hide = m[1] === 'hide' ? [...new Set([id, ...hide])].slice(0, 2000) : hide.filter(x => x !== id);
+    await env.ORDERS.put('jobs:hide', JSON.stringify(hide)); await env.ORDERS.put('jobs:ver', String(Date.now())); return json({ message: m[1] === 'hide' ? 'Hidden from the site.' : 'Shown again.' });
+  }
+  return null;
+}
+
+
+export default {
+  async scheduled(ev, env, ctx) { ctx.waitUntil(runJobs(env)); },
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url), path = url.pathname, origin = req.headers.get('Origin');
+    CORS = origin && ORIGINS.includes(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...CORS, 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Max-Age': '86400' } });
+
+    // ---------- public catalog ----------
+    if (req.method === 'GET' && path === '/api/books') {
+      const cat = (await getCat(env)).filter(b => b.active).sort((a, b) => (a.sort || 0) - (b.sort || 0) || b.updated - a.updated);
+      return json({ books: cat.map(publicBook) }, 200, { 'cache-control': 'public, max-age=60', 'Access-Control-Allow-Origin': '*' });
+    }
+    let m = path.match(/^\/api\/books\/([a-z0-9-]{1,40})\/(cover|preview)$/);
+    if (req.method === 'GET' && m) {
+      const v = await env.ORDERS.getWithMetadata(`b:${m[1]}:${m[2] === 'cover' ? 'cover' : 'prev'}`, { type: 'stream' });
+      if (!v.value) return new Response('not found', { status: 404 });
+      const ct = m[2] === 'cover' ? (v.metadata?.ct || 'image/webp') : 'application/pdf';
+      return new Response(v.value, { headers: { 'content-type': ct, 'cache-control': 'public, max-age=86400', 'Access-Control-Allow-Origin': '*', ...(m[2] === 'preview' ? { 'content-disposition': `inline; filename="${m[1]}-preview.pdf"` } : {}) } });
+    }
+    if (req.method === 'GET' && path === '/api/jobs') {
+      const cc = (url.searchParams.get('c') || 'all').toLowerCase().slice(0, 3), days = Math.max(1, Math.min(JOB_DAYS, parseInt(url.searchParams.get('days'), 10) || JOB_DAYS));
+      const ver = await env.ORDERS.get('jobs:ver') || '0', ck = new Request(`${SHOP}/api/jobs?c=${cc}&days=${days}&v=${ver}`), cache = caches.default;
+      let r = await cache.match(ck);
+      if (!r) { r = new Response(await jobsFeed(env, cc, days), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=900' } }); ctx.waitUntil(cache.put(ck, r.clone())); }
+      return new Response(r.body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' } });
+    }
+    if (req.method === 'GET' && path === '/api/book/status') return json({ ok: !!(env.RZP_KEY_ID && env.RZP_KEY_SECRET && env.ORDERS && env.DL_SECRET), test: !!env.TEST_INR_PAISE });
+
+    // ---------- buying ----------
+    if (req.method === 'POST' && path === '/api/book/order') {
+      if (!origin || !ORIGINS.includes(origin)) return json({ message: 'Not allowed.' }, 403);
+      let b; try { b = await req.json(); } catch { return json({ message: 'Bad request.' }, 400); }
+      const name = clean(b.name, 80), email = clean(b.email, 120).toLowerCase(), cur = b.cur === 'USD' ? 'USD' : 'INR';
+      const book = (await getCat(env)).find(x => x.id === b.book && x.active);
+      if (!book) return json({ message: 'This book is not available.' }, 404);
+      if (!name || !validEmail(email)) return json({ message: 'Enter your name and a valid email.' }, 400);
+      const ip = req.headers.get('CF-Connecting-IP') || '-', rk = `r:${new Date().toISOString().slice(0, 10)}:${ip}`;
+      const n = +(await env.ORDERS.get(rk) || 0); if (n >= 20) return json({ message: 'Too many attempts today. Try again tomorrow.' }, 429);
+      await env.ORDERS.put(rk, String(n + 1), { expirationTtl: 172800 });
+      let amount = Math.round((cur === 'USD' ? book.usd : book.inr) * 100);
+      if (cur === 'INR' && env.TEST_INR_PAISE) amount = +env.TEST_INR_PAISE;
+      if (!(amount >= 100)) return json({ message: 'This price is not set yet.' }, 400);
+      const r = await fetch('https://api.razorpay.com/v1/orders', { method: 'POST', headers: { Authorization: 'Basic ' + btoa(`${env.RZP_KEY_ID}:${env.RZP_KEY_SECRET}`), 'content-type': 'application/json' },
+        body: JSON.stringify({ amount, currency: cur, receipt: 'bk-' + Date.now().toString(36), notes: { book: book.id, title: book.title.slice(0, 200), name, email } }) });
+      if (!r.ok) {
+        const er = await r.json().catch(() => ({}));
+        const why = er?.error?.description || `HTTP ${r.status}`;
+        console.log('Razorpay order failed', r.status, JSON.stringify(er));
+        return json({ message: `Payment could not be started (Razorpay: ${why}). Please try again later.` }, 502);
+      }
+      const ro = await r.json();
+      await putOrder(env, { id: ro.id, book: book.id, title: book.title, name, email, cur, amount, status: 'created', created: Date.now() });
+      return json({ key: env.RZP_KEY_ID, order_id: ro.id, amount, currency: cur, title: book.title });
+    }
+    if (req.method === 'POST' && path === '/api/book/verify') {
+      let b; try { b = await req.json(); } catch { return json({ message: 'Bad request.' }, 400); }
+      const oid = clean(b.order_id, 40), pid = clean(b.payment_id, 40), sig = clean(b.signature, 80);
+      if (!same(await hmac(env.RZP_KEY_SECRET, `${oid}|${pid}`), sig)) return json({ message: 'Payment could not be verified. If money was taken, email contact.piperef@gmail.com with your payment ID.' }, 400);
+      const o = await markPaid(env, oid, pid);
+      if (!o) return json({ message: 'Order not found.' }, 404);
+      return json({ url: await linkFor(env, o), mailed: !!o.mailed, email: o.email, days: LINK_DAYS, max: MAX_DL, title: o.title });
+    }
+    if (req.method === 'POST' && path === '/api/book/webhook') {
+      const raw = await req.text(), sig = req.headers.get('X-Razorpay-Signature') || '';
+      if (!env.RZP_WEBHOOK_SECRET || !same(await hmac(env.RZP_WEBHOOK_SECRET, raw), sig)) return new Response('bad signature', { status: 400 });
+      let ev; try { ev = JSON.parse(raw); } catch { return new Response('bad json', { status: 400 }); }
+      const pay = ev?.payload?.payment?.entity;
+      if ((ev.event === 'payment.captured' || ev.event === 'order.paid') && pay?.order_id) await markPaid(env, pay.order_id, pay.id);
+      return new Response('ok');
+    }
+    if (req.method === 'POST' && path === '/api/book/resend') {
+      if (!origin || !ORIGINS.includes(origin)) return json({ message: 'Not allowed.' }, 403);
+      let b; try { b = await req.json(); } catch { return json({ message: 'Bad request.' }, 400); }
+      const email = clean(b.email, 120).toLowerCase();
+      if (validEmail(email)) {
+        const list = await env.ORDERS.list({ prefix: 'e:' + email + ':' });
+        for (const k of list.keys.slice(-5)) { const o = await getOrder(env, k.name.split(':').pop()); if (o?.paidAt) ctx.waitUntil(sendMail(env, o)); }
+      }
+      return json({ message: 'If that email has a paid order, the download link is on its way.' });
+    }
+    if (req.method === 'GET' && path === '/api/book/dl') {
+      const page = (msg, s = 400, back = 'https://piperef.net/books.html') => new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pipe Ref</title><body style="font-family:Arial,sans-serif;max-width:520px;margin:60px auto;padding:0 16px;line-height:1.5"><h2>Pipe Ref books</h2><p>${msg}</p><p><a href="${back}">Back to Pipe Ref</a></p></body>`, { status: s, headers: { 'content-type': 'text/html; charset=utf-8' } });
+      const parts = (url.searchParams.get('t') || '').split('.');
+      if (parts.length !== 3) return page('This download link is not valid.');
+      const [oid, exp, sig] = parts;
+      if (!same((await hmac(env.DL_SECRET, `${oid}.${exp}`)).slice(0, 32), sig)) return page('This download link is not valid.');
+      if (Date.now() > +exp) return page(`This link has expired. Use "Email my link again" on the books page, or email contact.piperef@gmail.com with order ${oid}.`, 410);
+      const o = await getOrder(env, oid);
+      if (!o?.paidAt) return page('No paid order was found for this link.', 404);
+      if ((o.dl || 0) >= MAX_DL) return page(`This link has been used ${MAX_DL} times. Email contact.piperef@gmail.com with order ${oid} if you need another download.`, 429);
+      const bid = o.book || 'book';
+      const [pdf, map] = await Promise.all([env.ORDERS.get(`b:${bid}:pdf`, { type: 'stream' }), env.ORDERS.get(`b:${bid}:map`, { type: 'json' })]);
+      if (!pdf || !map) return page('The file is not available right now. Please email contact.piperef@gmail.com with your order number.', 503);
+      o.dl = (o.dl || 0) + 1; await putOrder(env, o);
+      const tail = stampTail(map, `Licensed to ${o.name} <${o.email}>  |  Order ${o.id}  |  Personal copy, do not share`);
+      const { readable, writable } = new TransformStream();
+      ctx.waitUntil((async () => { await pdf.pipeTo(writable, { preventClose: true }); const w = writable.getWriter(); await w.write(tail); await w.close(); })());
+      return new Response(readable, { headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="${bid}-PipeRef.pdf"`, 'content-length': String(map.len + tail.length), 'cache-control': 'private, no-store' } });
+    }
+
+    // ---------- admin ----------
+    if (path === '/admin' || path === '/admin/') return new Response(ADMIN_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' } });
+    if (path.startsWith('/api/admin/')) {
+      const a = await adminOK(req, env);
+      if (a === 'off') return json({ message: 'Admin is switched off: add the ADMIN_KEY secret (20+ characters) to the Worker.' }, 403);
+      if (a === 'locked') return json({ message: 'Too many wrong keys from this network today. Try again tomorrow.' }, 429);
+      if (a === 'bad') return json({ message: 'Wrong admin key.' }, 403);
+      if (req.method === 'GET' && path === '/api/admin/books') {
+        const cat = await getCat(env);
+        return json({ books: cat.sort((a, b) => (a.sort || 0) - (b.sort || 0)).map(b => ({ ...publicBook(b), active: b.active, sort: b.sort || 0, size: b.size })) });
+      }
+      if (req.method === 'POST' && path === '/api/admin/books') {
+        const fd = await req.formData();
+        let meta; try { meta = JSON.parse(fd.get('meta')); } catch { return json({ message: 'Bad book details.' }, 400); }
+        const cat = await getCat(env);
+        const title = clean(meta.title, 140);
+        if (!title) return json({ message: 'Enter a title.' }, 400);
+        let book = meta.id ? cat.find(b => b.id === meta.id) : null;
+        const isNew = !book;
+        if (isNew) { let id = slug(title), i = 2; while (cat.some(b => b.id === id)) id = `${slug(title).slice(0, 36)}-${i++}`; book = { id, created: Date.now() }; }
+        const pdf = fd.get('pdf'), map = fd.get('map'), prev = fd.get('prev'), cover = fd.get('cover');
+        if (isNew && (!pdf || !map || !prev)) return json({ message: 'Choose the book PDF.' }, 400);
+        Object.assign(book, {
+          title, kicker: clean(meta.kicker, 120), desc: clean(meta.desc, 3000),
+          points: (meta.points || []).map(p => clean(p, 120)).filter(Boolean).slice(0, 12),
+          contents: (meta.contents || []).map(c => [clean(c[0], 120), clean(c[1], 240)]).filter(c => c[0]).slice(0, 40),
+          inr: money(meta.inr, 100000), mrp_inr: money(meta.mrp_inr, 100000), usd: money(meta.usd, 1000), mrp_usd: money(meta.mrp_usd, 1000),
+          preview_pages: Math.max(1, Math.min(30, parseInt(meta.preview_pages, 10) || 10)), active: !!meta.active, sort: parseInt(meta.sort, 10) || 0, updated: Date.now(),
+        });
+        if (pdf && map && prev) {
+          const pb = await pdf.arrayBuffer(), mt = await map.text();
+          if (pb.byteLength > 24 * 1048576) return json({ message: 'The PDF is over 24 MB. Compress it and try again.' }, 400);
+          let mj; try { mj = JSON.parse(mt); } catch { return json({ message: 'Book preparation failed. Try again.' }, 400); }
+          if (mj.len !== pb.byteLength) return json({ message: 'Book preparation failed (size mismatch). Try again.' }, 400);
+          await env.ORDERS.put(`b:${book.id}:pdf`, pb); await env.ORDERS.put(`b:${book.id}:map`, mt);
+          await env.ORDERS.put(`b:${book.id}:prev`, await prev.arrayBuffer());
+          book.pages = mj.pages.length; book.size = pb.byteLength;
+        }
+        if (cover && cover.size) await env.ORDERS.put(`b:${book.id}:cover`, await cover.arrayBuffer(), { metadata: { ct: cover.type || 'image/webp' } });
+        if (isNew) cat.push(book);
+        await putCat(env, cat);
+        return json({ message: isNew ? 'Book added.' : 'Book updated.', book: { ...publicBook(book), active: book.active, sort: book.sort, size: book.size } });
+      }
+      m = path.match(/^\/api\/admin\/books\/([a-z0-9-]{1,40})\/delete$/);
+      if (req.method === 'POST' && m) {
+        const cat = await getCat(env), i = cat.findIndex(b => b.id === m[1]);
+        if (i < 0) return json({ message: 'Not found.' }, 404);
+        cat.splice(i, 1); await putCat(env, cat);
+        await Promise.all(['pdf', 'map', 'prev', 'cover'].map(k => env.ORDERS.delete(`b:${m[1]}:${k}`)));
+        return json({ message: 'Book deleted.' });
+      }
+      if (path.startsWith('/api/admin/jobs')) { const r = await jobsAdmin(req, env, path); if (r) return r; }
+      if (req.method === 'GET' && path === '/api/admin/orders') {
+        const ks = []; let cursor;
+        do { const l = await env.ORDERS.list({ prefix: 'o:', cursor }); ks.push(...l.keys); cursor = l.list_complete ? null : l.cursor; } while (cursor && ks.length < 3000);
+        const top = ks.filter(k => k.metadata).sort((a, b) => b.metadata.t - a.metadata.t).slice(0, 100);
+        const orders = (await Promise.all(top.map(k => env.ORDERS.get(k.name, { type: 'json' })))).filter(Boolean)
+          .map(o => ({ id: o.id, book: o.title || o.book, name: o.name, email: o.email, cur: o.cur, amount: o.amount, paid: !!o.paidAt, created: o.created, paidAt: o.paidAt, dl: o.dl || 0, mailed: !!o.mailed }));
+        return json({ orders });
+      }
+      return json({ message: 'Not found.' }, 404);
+    }
+    return json({ error: 'not_found' }, 404);
+  },
+};
+export { stampTail };
+
+const ADMIN_HTML = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex,nofollow\">\n<title>Pipe Ref admin</title>\n<style>\n:root{--ink:#0F1B2D;--muted:#5B6B7F;--rule:#DCE3EE;--bg:#F4F6FA;--card:#fff;--accent:#1D4ED8;--navy:#0B1F4D;--yel:#FACC15;--red:#B42318;--green:#1F8A4C}\n*{box-sizing:border-box;min-width:0}\nbody{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif}\nheader{background:var(--navy);color:#fff;padding:14px max(4vw,16px);display:flex;align-items:center;gap:14px;flex-wrap:wrap}\nheader b{font-size:17px}header nav{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}\nheader nav button{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 14px;font:inherit;font-size:14px;cursor:pointer;min-height:36px}\nheader nav button[aria-pressed=true]{background:var(--yel);color:var(--navy);border-color:var(--yel);font-weight:700}\nmain{max-width:1100px;margin:0 auto;padding:22px max(4vw,16px) 60px}\n.card{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:18px}\nh1{font-size:24px;margin:0 0 6px}h2{font-size:19px;margin:0 0 12px}\n.muted{color:var(--muted);font-size:13.5px}\nlabel{display:grid;gap:5px;font-size:13px;font-weight:600}\ninput,textarea,select{font:inherit;font-size:16px;border:1px solid #C5CFDC;border-radius:9px;padding:9px 11px;background:#fff;color:var(--ink);width:100%}\ntextarea{min-height:96px;resize:vertical}\ninput:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}\n.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 16px;border-radius:10px;border:1px solid #C5CFDC;background:#fff;color:var(--ink);font:inherit;font-weight:600;cursor:pointer}\n.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}.btn.yel{background:var(--yel);border-color:var(--yel);color:var(--navy)}\n.btn.red{color:var(--red);border-color:#F1C4BF}.btn[disabled]{opacity:.55;cursor:wait}\n.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}\n.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}\n.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}\n.books{display:grid;gap:12px;margin-top:14px}\n.bk{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:14px;align-items:center;background:#fff;border:1px solid var(--rule);border-radius:12px;padding:12px}\n.bk img{width:70px;height:99px;object-fit:cover;border-radius:4px;background:#E9EDF3;box-shadow:0 4px 10px rgba(0,0,0,.12)}\n.bk h3{margin:0;font-size:16px}.bk .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}\n.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:2px}\n.tag.on{background:#DCF3E6;color:var(--green)}.tag.off{background:#EEF1F5;color:var(--muted)}\n.price{font-variant-numeric:tabular-nums}.price s{color:var(--muted);margin-left:6px;font-size:13px}.price .off{color:var(--green);font-weight:700;font-size:13px;margin-left:6px}\n.ed{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start}\n.ed form{display:grid;gap:14px}\nfieldset{border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:grid;gap:12px;margin:0}\nlegend{font-weight:700;font-size:14px;padding:0 6px}\n.hint{font-weight:400;color:var(--muted);font-size:12.5px}\n.prevcard{position:sticky;top:16px;background:linear-gradient(135deg,#0B1F4D,#16336F);color:#fff;border-radius:16px;padding:18px;display:grid;gap:10px}\n.prevcard img{width:120px;border-radius:4px;box-shadow:0 10px 24px rgba(0,0,0,.4)}\n.prevcard .k{font-size:12.5px;color:#FACC15}.prevcard h3{margin:0;font-size:20px;line-height:1.2}.prevcard p{margin:0;font-size:13.5px;color:rgba(255,255,255,.85)}\n.pbox{background:#fff;color:var(--ink);border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:1fr 1fr;gap:8px}\n.pbox b{font-size:20px}.pbox s{color:var(--muted);font-size:13px;margin-left:4px}.pbox em{font-style:normal;color:var(--green);font-weight:700;font-size:12px;display:block}\n.status{font-size:14px;margin:0}.status.err{color:var(--red)}.status.ok{color:var(--green)}\n.prog{height:8px;border-radius:6px;background:#E3E8F0;overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}\ntable{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--rule);vertical-align:top}\nth{font-size:12.5px;color:var(--muted);font-weight:600}td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}\n.scroll{overflow-x:auto}\n.jl{display:grid;gap:8px}.ji{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid var(--rule);border-radius:10px;padding:10px 12px;background:#fff}.ji.hid{opacity:.5}.ji b{font-size:14.5px}\n.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font-size:12.5px;border-radius:999px;padding:3px 10px;background:#EEF2FF;color:#1E3A8A;font-weight:600}\n.empty{text-align:center;padding:36px 16px;color:var(--muted)}\n#login{max-width:420px;margin:40px auto;display:grid;gap:12px}\n@media(max-width:860px){.ed{grid-template-columns:1fr}.prevcard{position:static}.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}.bk{grid-template-columns:56px minmax(0,1fr)}.bk .acts{grid-column:1/-1;justify-content:flex-start}.bk img{width:56px;height:79px}}\n@media(max-width:520px){.grid2{grid-template-columns:1fr}}\n</style>\n<script src=\"https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js\"></script>\n</head><body>\n<header><b>Pipe Ref \u00b7 Admin</b><nav id=\"nav\" hidden><button type=\"button\" data-tab=\"books\" aria-pressed=\"true\">Books</button><button type=\"button\" data-tab=\"orders\" aria-pressed=\"false\">Orders</button><button type=\"button\" data-tab=\"jobs\" aria-pressed=\"false\">Jobs</button><button type=\"button\" id=\"out\">Sign out</button></nav></header>\n<main id=\"app\">\n <form id=\"login\" class=\"card\"><h1>Sign in</h1><p class=\"muted\">Enter the ADMIN_KEY you saved in the Cloudflare Worker settings.</p>\n  <label>Admin key<input type=\"password\" id=\"key\" autocomplete=\"current-password\" required></label><button class=\"btn pri\" type=\"submit\">Sign in</button><p class=\"status err\" id=\"lmsg\" role=\"alert\"></p></form>\n</main>\n<script type=\"module\">\nconst pdfjs = await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs');\npdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs';\n// Book preparation, run in the admin's browser (also importable in Node for tests).\n// prepareBook(PDFLib, bytes, {previewPages, title, link}) -> {full, map, preview, pages}\n//  full    : the book re-saved with a classic xref table (no object streams), ready for per-buyer stamping\n//  map     : page templates the shop Worker fills to stamp \"Licensed to ...\" on every page by incremental update\n//  preview : first N pages + an \"End of preview\" page\nasync function prepareBook(PDFLib, bytes, opt = {}) {\n  const { PDFDocument, PDFName, PDFArray, PDFDict, PDFRef, StandardFonts, rgb } = PDFLib;\n  const src = await PDFDocument.load(bytes, { updateMetadata: false });\n  if (src.isEncrypted) throw new Error('This PDF is password-protected. Save an unprotected copy and try again.');\n  const full = await src.save({ useObjectStreams: false, addDefaultPage: false, updateFieldAppearances: false });\n  const doc = await PDFDocument.load(full, { updateMetadata: false });\n  const ctx = doc.context, tr = ctx.trailerInfo;\n  const tail = new TextDecoder('latin1').decode(full.slice(Math.max(0, full.length - 2048)));\n  const sx = [...tail.matchAll(/startxref\\s+(\\d+)/g)].pop();\n  if (!sx) throw new Error('Could not read this PDF structure.');\n  const ref = r => `${r.objectNumber} ${r.generationNumber} R`;\n  const S = v => v.toString();\n  const pages = doc.getPages().map(pg => {\n    const node = pg.node, parts = [];\n    for (const [k, v] of node.dict.entries()) {\n      const kn = k.toString();\n      if (kn === '/Contents' || kn === '/Resources') continue;\n      parts.push(`${kn} ${S(v)}`);\n    }\n    const c = node.get(PDFName.of('Contents'));\n    let refs = [];\n    if (c instanceof PDFRef) {\n      const r = ctx.lookup(c);\n      refs = r instanceof PDFArray ? r.asArray().map(S) : [ref(c)];\n    } else if (c instanceof PDFArray) refs = c.asArray().map(S);\n    parts.push('/Contents [' + ['{Q} 0 R', ...refs, '{S} 0 R'].join(' ') + ']');\n    const res = node.Resources() || ctx.obj({});\n    const rp = [];\n    for (const [k, v] of res.entries()) if (k.toString() !== '/Font') rp.push(`${k.toString()} ${S(v)}`);\n    const fonts = res.lookupMaybe(PDFName.of('Font'), PDFDict);\n    const fp = fonts ? [...fonts.entries()].map(([k, v]) => `${k.toString()} ${S(v)}`) : [];\n    fp.push('/PRWM {F} 0 R');\n    rp.push('/Font << ' + fp.join(' ') + ' >>');\n    parts.push('/Resources << ' + rp.join(' ') + ' >>');\n    const { width, height } = pg.getSize();\n    return { n: pg.ref.objectNumber, g: pg.ref.generationNumber, t: '<< ' + parts.join(' ') + ' >>', w: width, h: height };\n  });\n  const map = { size: ctx.largestObjectNumber + 1, root: ref(tr.Root), info: tr.Info ? ref(tr.Info) : null,\n    id: tr.ID ? S(tr.ID) : null, prev: +sx[1], len: full.length, pages };\n\n  // preview\n  const n = Math.min(opt.previewPages || 10, doc.getPageCount());\n  const pv = await PDFDocument.create();\n  const cp = await pv.copyPages(doc, [...Array(n).keys()]);\n  const hv = await pv.embedFont(StandardFonts.Helvetica), hb = await pv.embedFont(StandardFonts.HelveticaBold);\n  const ascii = s => String(s || '').replace(/[^\\x20-\\x7e]/g, '-');\n  cp.forEach((p, i) => { pv.addPage(p); if (i) p.drawText(ascii(`Preview of ${opt.title || 'this book'}  -  full book at ${opt.link || 'piperef.net'}`), { x: 48, y: 8, size: 6.5, font: hv, color: rgb(0.45, 0.5, 0.56) }); });\n  const { width: W, height: H } = doc.getPage(0).getSize();\n  const e = pv.addPage([W, H]);\n  e.drawRectangle({ x: 0, y: 0, width: W, height: H, color: rgb(0.043, 0.122, 0.302) });\n  e.drawText('End of preview', { x: 60, y: H - 300, size: 30, font: hb, color: rgb(1, 1, 1) });\n  const lines = [`You have read ${n} of ${doc.getPageCount()} pages.`, '', 'Get the full PDF at:'];\n  lines.forEach((l, i) => e.drawText(ascii(l), { x: 60, y: H - 350 - i * 20, size: 13, font: hv, color: rgb(0.88, 0.91, 0.96) }));\n  e.drawText(ascii(opt.link || 'piperef.net/books.html'), { x: 60, y: H - 350 - lines.length * 20, size: 13, font: hb, color: rgb(0.98, 0.8, 0.08) });\n  pv.setTitle(ascii(`${opt.title || 'Book'} (preview)`)); pv.setAuthor('Pipe Ref'); pv.setProducer('Pipe Ref'); pv.setCreator('Pipe Ref');\n  const preview = await pv.save();\n  return { full, map, preview, pages: doc.getPageCount() };\n}\n\nconst app = document.getElementById('app'), nav = document.getElementById('nav');\nconst esc = s => String(s ?? '').replace(/[&<>\"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\nlet KEY = ''; try { KEY = sessionStorage.getItem('pr-admin') || ''; } catch (e) {}\nlet BOOKS = [];\nasync function api(path, opt = {}) {\n  const r = await fetch(path, { ...opt, headers: { ...(opt.headers || {}), 'X-Admin-Key': KEY } });\n  const j = await r.json().catch(() => ({ message: 'Unexpected reply from the shop.' }));\n  if (!r.ok) { const e = new Error(j.message || 'Request failed'); e.status = r.status; throw e; }\n  return j;\n}\nconst pct = (a, m) => m > a && a > 0 ? Math.round((1 - a / m) * 100) : 0;\nconst inr = v => '\u20b9' + Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });\nconst usd = v => 'US$' + Number(v || 0).toFixed(2);\nfunction priceHTML(b) {\n  const a = pct(b.inr, b.mrp_inr), c = pct(b.usd, b.mrp_usd);\n  return `<span class=\"price\"><b>${inr(b.inr)}</b>${b.mrp_inr > b.inr ? `<s>${inr(b.mrp_inr)}</s><span class=\"off\">${a}% off</span>` : ''}</span> \u00b7 <span class=\"price\"><b>${usd(b.usd)}</b>${b.mrp_usd > b.usd ? `<s>${usd(b.mrp_usd)}</s><span class=\"off\">${c}% off</span>` : ''}</span>`;\n}\n\ndocument.getElementById('login').addEventListener('submit', async e => {\n  e.preventDefault(); KEY = document.getElementById('key').value.trim();\n  try { await loadBooks(); try { sessionStorage.setItem('pr-admin', KEY); } catch (e) {} } catch (err) { document.getElementById('lmsg').textContent = err.message; }\n});\ndocument.getElementById('out').onclick = () => { try { sessionStorage.removeItem('pr-admin'); } catch (e) {} location.reload(); };\nnav.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; nav.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-pressed', x === b)); b.dataset.tab === 'orders' ? loadOrders() : b.dataset.tab === 'jobs' ? loadJobs() : loadBooks(); });\n\nasync function loadBooks() {\n  const j = await api('/api/admin/books'); BOOKS = j.books; nav.hidden = false;\n  app.innerHTML = `<div class=\"row\" style=\"justify-content:space-between\"><div><h1>Books</h1><p class=\"muted\">Books marked <b>Live</b> show on piperef.net/books.html within a minute of saving.</p></div><button class=\"btn yel\" id=\"add\">+ Add a book</button></div>\n  <div class=\"books\">${BOOKS.length ? BOOKS.map(b => `<div class=\"bk\"><img src=\"${esc(b.cover)}\" alt=\"\" loading=\"lazy\" onerror=\"this.style.visibility='hidden'\"><div><h3>${esc(b.title)}<span class=\"tag ${b.active ? 'on' : 'off'}\">${b.active ? 'Live' : 'Hidden'}</span></h3>\n   <div class=\"muted\">${b.pages || '?'} pages \u00b7 preview ${b.preview_pages} pages \u00b7 ${(b.size / 1048576 || 0).toFixed(1)} MB \u00b7 <a href=\"https://piperef.net/books.html#${esc(b.id)}\" target=\"_blank\" rel=\"noopener\">view on site</a></div><div>${priceHTML(b)}</div></div>\n   <div class=\"acts\"><button class=\"btn\" data-edit=\"${esc(b.id)}\">Edit</button><button class=\"btn\" data-toggle=\"${esc(b.id)}\">${b.active ? 'Hide' : 'Make live'}</button><button class=\"btn red\" data-del=\"${esc(b.id)}\">Delete</button></div></div>`).join('')\n    : '<div class=\"card empty\">No books yet. Click <b>Add a book</b> to upload your first PDF.</div>'}</div>`;\n  document.getElementById('add').onclick = () => editor(null);\n}\napp.addEventListener('click', async e => {\n  const ed = e.target.closest('[data-edit]'); if (ed) return editor(BOOKS.find(b => b.id === ed.dataset.edit));\n  const tg = e.target.closest('[data-toggle]');\n  if (tg) { const b = BOOKS.find(x => x.id === tg.dataset.toggle); tg.disabled = true; await save({ ...metaOf(b), active: !b.active }, {}); return loadBooks(); }\n  const dl = e.target.closest('[data-del]');\n  if (dl) { const b = BOOKS.find(x => x.id === dl.dataset.del);\n    if (!confirmBox(`Delete \"${b.title}\"? The PDF is removed and download links already sent to buyers for this book stop working. To take it off the site but keep buyers' links working, use Hide instead.`)) return;\n    try { await api(`/api/admin/books/${b.id}/delete`, { method: 'POST' }); } catch (err) { alertBox(err.message); } loadBooks(); }\n});\nfunction confirmBox(msg) { try { return window.confirm(msg); } catch (e) { return true; } }\nfunction alertBox(msg) { try { window.alert(msg); } catch (e) {} }\nconst metaOf = b => ({ id: b.id, title: b.title, kicker: b.kicker, desc: b.desc, points: b.points, contents: b.contents, inr: b.inr, mrp_inr: b.mrp_inr, usd: b.usd, mrp_usd: b.mrp_usd, preview_pages: b.preview_pages, active: b.active, sort: b.sort });\nasync function save(meta, files, onProg) {\n  const fd = new FormData(); fd.append('meta', JSON.stringify(meta));\n  for (const [k, v] of Object.entries(files)) if (v) fd.append(k, v, k);\n  return api('/api/admin/books', { method: 'POST', body: fd });\n}\n\nfunction editor(b) {\n  const isNew = !b; b = b || { title: '', kicker: '', desc: '', points: [], contents: [], inr: 249, mrp_inr: 0, usd: 2.99, mrp_usd: 0, preview_pages: 10, active: true, sort: 0 };\n  app.innerHTML = `<div class=\"row\" style=\"justify-content:space-between;margin-bottom:12px\"><h1>${isNew ? 'Add a book' : 'Edit: ' + esc(b.title)}</h1><button class=\"btn\" id=\"back\">\u2190 All books</button></div>\n  <div class=\"ed\"><form id=\"f\" class=\"card\" novalidate>\n   <fieldset><legend>Book file</legend>\n    <label>${isNew ? 'Book PDF' : 'Replace the PDF (optional)'}<input type=\"file\" id=\"pdf\" accept=\"application/pdf\"><span class=\"hint\">Your finished book. The site makes the stamp-ready copy, the free preview and the cover from it, in this browser. Up to 24 MB.</span></label>\n    <div class=\"grid2\"><label>Free preview pages<input type=\"number\" id=\"pp\" min=\"1\" max=\"30\" value=\"${b.preview_pages}\"></label>\n    <label>Cover image (optional)<input type=\"file\" id=\"cov\" accept=\"image/png,image/jpeg,image/webp\"><span class=\"hint\">Leave empty to use page 1 of the PDF.</span></label></div>\n   </fieldset>\n   <fieldset><legend>Shown on the website</legend>\n    <label>Title<input id=\"t\" maxlength=\"140\" required value=\"${esc(b.title)}\"></label>\n    <label>Small line above the title <span class=\"hint\">e.g. A practical guide for new piping designers</span><input id=\"k\" maxlength=\"120\" value=\"${esc(b.kicker)}\"></label>\n    <label>Description<textarea id=\"d\" maxlength=\"3000\" required>${esc(b.desc)}</textarea><span class=\"hint\">A blank line starts a new paragraph.</span></label>\n    <label>Key points <span class=\"hint\">one per line, short, e.g. 13 printable worksheets</span><textarea id=\"pts\">${esc((b.points || []).join('\\n'))}</textarea></label>\n    <label>Contents <span class=\"hint\">one chapter per line: Chapter title | short description</span><textarea id=\"toc\" style=\"min-height:150px\">${esc((b.contents || []).map(c => c[1] ? c[0] + ' | ' + c[1] : c[0]).join('\\n'))}</textarea></label>\n   </fieldset>\n   <fieldset><legend>Prices</legend>\n    <div class=\"grid4\"><label>India price \u20b9<input id=\"inr\" type=\"number\" min=\"0\" step=\"1\" value=\"${b.inr || ''}\" required></label><label>India struck price \u20b9<input id=\"minr\" type=\"number\" min=\"0\" step=\"1\" value=\"${b.mrp_inr || ''}\" placeholder=\"optional\"></label>\n    <label>Outside India US$<input id=\"usd\" type=\"number\" min=\"0\" step=\"0.01\" value=\"${b.usd || ''}\" required></label><label>Struck price US$<input id=\"musd\" type=\"number\" min=\"0\" step=\"0.01\" value=\"${b.mrp_usd || ''}\" placeholder=\"optional\"></label></div>\n    <span class=\"hint\">The struck price shows crossed out next to the price you charge, with the % off. Leave it empty for no discount. Razorpay needs at least \u20b91 / US$1.</span>\n   </fieldset>\n   <fieldset><legend>Publishing</legend>\n    <div class=\"grid2\"><label style=\"display:flex;gap:8px;align-items:center;font-weight:600\"><input type=\"checkbox\" id=\"act\" style=\"width:20px;height:20px\" ${b.active ? 'checked' : ''}> Show on the website</label>\n    <label>Order on the page <span class=\"hint\">smaller numbers first</span><input id=\"srt\" type=\"number\" value=\"${b.sort || 0}\"></label></div>\n   </fieldset>\n   <div class=\"prog\" id=\"prog\" hidden><i></i></div><p class=\"status\" id=\"msg\" role=\"status\"></p>\n   <div class=\"row\"><button class=\"btn pri\" type=\"submit\" id=\"sv\">${isNew ? 'Add book' : 'Save changes'}</button><button class=\"btn\" type=\"button\" id=\"cancel\">Cancel</button></div>\n  </form>\n  <aside class=\"prevcard\" id=\"pv\" aria-label=\"How it will look\"></aside></div>`;\n  const $ = id => document.getElementById(id);\n  let coverURL = isNew ? '' : b.cover;\n  const paint = () => {\n    const v = { inr: +$('inr').value || 0, mrp_inr: +$('minr').value || 0, usd: +$('usd').value || 0, mrp_usd: +$('musd').value || 0 };\n    const pts = $('pts').value.split('\\n').map(s => s.trim()).filter(Boolean);\n    $('pv').innerHTML = `<p class=\"k\">How it will look</p>${coverURL ? `<img src=\"${esc(coverURL)}\" alt=\"\">` : '<div class=\"muted\" style=\"color:#cbd5e1\">Cover appears after you choose the PDF</div>'}\n     <p class=\"k\">${esc($('k').value)}</p><h3>${esc($('t').value || 'Title')}</h3><p>${esc($('d').value.split(/\\n\\s*\\n/)[0].slice(0, 220))}</p>\n     <p>${pts.slice(0, 4).map(p => '\u2022 ' + esc(p)).join('<br>')}</p>\n     <div class=\"pbox\"><div><b>${inr(v.inr)}</b>${v.mrp_inr > v.inr ? `<s>${inr(v.mrp_inr)}</s><em>${pct(v.inr, v.mrp_inr)}% off</em>` : ''}<div class=\"muted\">India</div></div>\n     <div><b>${usd(v.usd)}</b>${v.mrp_usd > v.usd ? `<s>${usd(v.mrp_usd)}</s><em>${pct(v.usd, v.mrp_usd)}% off</em>` : ''}<div class=\"muted\">Outside India</div></div></div>`;\n  };\n  $('f').addEventListener('input', paint); paint();\n  $('back').onclick = $('cancel').onclick = () => loadBooks();\n  let coverBlob = null;\n  $('pdf').addEventListener('change', async () => {\n    const f = $('pdf').files[0]; if (!f || $('cov').files[0]) return;\n    try { coverBlob = await renderCover(await f.arrayBuffer()); coverURL = URL.createObjectURL(coverBlob); paint();\n      if (!$('t').value) { $('t').value = f.name.replace(/\\.pdf$/i, '').replace(/[_-]+/g, ' '); paint(); } } catch (e) { $('msg').textContent = 'Could not read this PDF: ' + e.message; $('msg').className = 'status err'; }\n  });\n  $('cov').addEventListener('change', () => { const f = $('cov').files[0]; if (f) { coverBlob = f; coverURL = URL.createObjectURL(f); paint(); } });\n  $('f').addEventListener('submit', async e => {\n    e.preventDefault();\n    const msg = $('msg'), prog = $('prog'), bar = prog.firstElementChild, sv = $('sv');\n    const set = (t, p, cls = 'status') => { msg.textContent = t; msg.className = cls; if (p != null) { prog.hidden = false; bar.style.width = p + '%'; } };\n    const meta = { id: isNew ? undefined : b.id, title: $('t').value.trim(), kicker: $('k').value.trim(), desc: $('d').value.trim(),\n      points: $('pts').value.split('\\n').map(s => s.trim()).filter(Boolean),\n      contents: $('toc').value.split('\\n').map(s => s.trim()).filter(Boolean).map(l => { const i = l.indexOf('|'); return i < 0 ? [l, ''] : [l.slice(0, i).trim(), l.slice(i + 1).trim()]; }),\n      inr: +$('inr').value, mrp_inr: +$('minr').value || 0, usd: +$('usd').value, mrp_usd: +$('musd').value || 0, preview_pages: +$('pp').value || 10, active: $('act').checked, sort: +$('srt').value || 0 };\n    const bad = !meta.title ? 'Enter a title.' : !meta.desc ? 'Enter a description.' : !(meta.inr >= 1) ? 'Enter the India price (at least \u20b91).' : !(meta.usd >= 1) ? 'Enter the outside-India price (at least US$1).'\n      : (meta.mrp_inr && meta.mrp_inr <= meta.inr) ? 'The struck India price must be higher than the price you charge.' : (meta.mrp_usd && meta.mrp_usd <= meta.usd) ? 'The struck US$ price must be higher than the price you charge.'\n      : (isNew && !$('pdf').files[0]) ? 'Choose the book PDF.' : '';\n    if (bad) return set(bad, null, 'status err');\n    sv.disabled = true;\n    try {\n      const files = {};\n      const f = $('pdf').files[0];\n      if (f) {\n        set('Reading the PDF\u2026', 10);\n        const bytes = new Uint8Array(await f.arrayBuffer());\n        set('Preparing the stamp-ready copy and the free preview\u2026', 30);\n        const link = 'piperef.net/books.html#' + (isNew ? slugify(meta.title) : b.id);\n        const r = await prepareBook(PDFLib, bytes, { previewPages: meta.preview_pages, title: meta.title, link });\n        if (r.full.length > 24 * 1048576) throw new Error('The PDF is over 24 MB after preparation. Compress it and try again.');\n        files.pdf = new Blob([r.full], { type: 'application/pdf' }); files.map = new Blob([JSON.stringify(r.map)], { type: 'application/json' }); files.prev = new Blob([r.preview], { type: 'application/pdf' });\n        set(`Prepared ${r.pages} pages. Making the cover\u2026`, 60);\n        if (!coverBlob) coverBlob = await renderCover(bytes.buffer);\n      }\n      if (coverBlob) files.cover = coverBlob;\n      set('Uploading\u2026', 80);\n      const j = await save(meta, files);\n      set(j.message + (meta.active ? ' It will show on piperef.net/books.html within a minute.' : ' It is hidden from the website.'), 100, 'status ok');\n      setTimeout(loadBooks, 1500);\n    } catch (err) { set(err.message, null, 'status err'); sv.disabled = false; }\n  });\n}\nconst slugify = s => String(s).toLowerCase().replace(/(\\w)&(\\w)/g, '$1$2').replace(/&/g, ' and ').normalize('NFKD').replace(/[^\\w\\s-]/g, '').trim().replace(/[\\s_]+/g, '-').replace(/-+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'book';\nasync function renderCover(buf) {\n  const doc = await pdfjs.getDocument({ data: new Uint8Array(buf.slice ? buf.slice(0) : buf) }).promise, pg = await doc.getPage(1);\n  const vp0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 560 / vp0.width }), c = document.createElement('canvas');\n  c.width = vp.width; c.height = vp.height; await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;\n  return await new Promise(res => c.toBlob(res, 'image/webp', 0.86));\n}\nasync function loadOrders() {\n  app.innerHTML = '<p class=\"muted\">Loading orders\u2026</p>';\n  try {\n    const { orders } = await api('/api/admin/orders');\n    const paid = orders.filter(o => o.paid), sum = c => paid.filter(o => o.cur === c).reduce((s, o) => s + o.amount, 0) / 100;\n    app.innerHTML = `<h1>Orders</h1><p class=\"muted\">Latest 100. Paid: ${paid.length} \u00b7 ${inr(sum('INR'))} + ${usd(sum('USD'))}. Razorpay's dashboard has the full payment record.</p>\n    <div class=\"card scroll\"><table><thead><tr><th>Date</th><th>Book</th><th>Buyer</th><th class=\"n\">Amount</th><th>Status</th><th class=\"n\">Downloads</th></tr></thead><tbody>\n    ${orders.map(o => `<tr><td>${new Date(o.created).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</td><td>${esc(o.book)}</td><td>${esc(o.name)}<br><span class=\"muted\">${esc(o.email)}</span></td>\n     <td class=\"n\">${o.cur === 'INR' ? inr(o.amount / 100) : usd(o.amount / 100)}</td><td>${o.paid ? '<span class=\"tag on\" style=\"margin:0\">Paid</span>' + (o.mailed ? '' : ' <span class=\"muted\">no email</span>') : '<span class=\"tag off\" style=\"margin:0\">Not paid</span>'}</td><td class=\"n\">${o.paid ? o.dl + ' / 5' : '\u2013'}</td></tr>`).join('') || '<tr><td colspan=\"6\" class=\"empty\">No orders yet.</td></tr>'}\n    </tbody></table></div>`;\n  } catch (err) { app.innerHTML = `<p class=\"status err\">${esc(err.message)}</p>`; }\n}\nlet JOBS = null;\nasync function loadJobs(msg) {\n  app.innerHTML = '<p class=\"muted\">Loading jobs\u2026</p>';\n  try { JOBS = await api('/api/admin/jobs'); } catch (err) { app.innerHTML = `<p class=\"status err\">${esc(err.message)}</p>`; return; }\n  const J = JOBS, st = J.status || {}, hide = new Set(J.hide || []);\n  const when = t => t ? new Date(t).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'never';\n  const added = Object.entries(st.added || {}).map(([c, n]) => `<span class=\"chip\">${esc((J.all[c] || c))}: ${n} new</span>`).join('');\n  const opts = Object.entries(J.all).sort((a, b) => a[1].localeCompare(b[1])).map(([c, n]) => `<option value=\"${c}\">${esc(n)}</option>`).join('');\n  const dopts = Object.entries(J.disc).map(([k, n]) => `<option value=\"${k}\">${esc(n)}</option>`).join('');\n  const item = (j, man) => `<div class=\"ji${hide.has(j.id) ? ' hid' : ''}\"><div><b>${esc(j.t)}</b><div class=\"muted\">${esc(j.co || '')}${j.co ? ' \u00b7 ' : ''}${esc(j.loc || J.all[j.c] || '')} \u00b7 ${esc(J.disc[j.d] || '')} \u00b7 <a href=\"${esc(j.u)}\" target=\"_blank\" rel=\"noopener nofollow\">apply link</a></div></div>\n    <div class=\"row\">${man ? `<button class=\"btn red\" data-jdel=\"${esc(j.id)}\">Delete</button>` : ''}<button class=\"btn\" data-jhide=\"${esc(j.id)}\" data-h=\"${hide.has(j.id) ? 1 : 0}\">${hide.has(j.id) ? 'Show' : 'Hide'}</button></div></div>`;\n  app.innerHTML = `<h1>Job alerts</h1><p class=\"muted\">Jobs are fetched automatically every morning (between 05:30 and 09:30 IST) and appear on <a href=\"https://piperef.net/jobs.html\" target=\"_blank\" rel=\"noopener\">piperef.net/jobs.html</a>. Hide anything that looks wrong or spammy.</p>\n  ${msg ? `<p class=\"status ok\">${esc(msg)}</p>` : ''}\n  <div class=\"card\" style=\"display:grid;gap:10px;margin-top:12px\"><h2 style=\"margin:0\">Daily fetch</h2>\n   <div>${J.countries.length ? `Countries with a Jooble key: <b>${J.countries.map(c => esc(c[1])).join(', ')}</b>` : '<span class=\"status err\">No Jooble keys yet. Paste them in the Jooble keys box below.</span>'}</div>\n   <div class=\"muted\">Today (${esc(st.day || '\u2013')}): ${st.queue ? `${st.queue} searches still to run` : 'all searches done'} \u00b7 last run ${when(st.lastRun)}</div>\n   ${added ? `<div class=\"chips\">${added}</div>` : ''}\n   ${st.error ? `<p class=\"status err\">${esc(st.error)}</p>` : ''}${(st.errors || []).length ? `<details><summary class=\"status err\">${st.errors.length} problem(s) in today's fetch</summary><ul class=\"muted\">${st.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul></details>` : ''}\n   <div class=\"row\"><button class=\"btn pri\" id=\"jrun\">Fetch next batch now</button><button class=\"btn\" id=\"jre\">Start today's fetch again</button></div></div>\n  <div class=\"card\" style=\"margin-top:14px\"><h2>Jooble keys</h2><p class=\"muted\" style=\"margin-top:-6px\">Paste the key from each Jooble email (subject usually \"Jooble API key\"). Each key is checked with Jooble before it is saved. Saved keys are never shown again.</p>\n   <form id=\"jkeys\" style=\"display:grid;gap:10px\"><div class=\"grid2\">${['in', 'ae', 'sa', 'qa', 'uk', ...Object.keys(J.all).filter(c => !['in', 'ae', 'sa', 'qa', 'uk'].includes(c) && J.countries.some(x => x[0] === c))].map(c => `<label>${esc(J.all[c])} <span class=\"hint\">${J.countries.some(x => x[0] === c) ? '\u2713 saved' : 'from ' + (c === 'us' ? '' : c + '.') + 'jooble.org'}</span><input name=\"${c}\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"${J.countries.some(x => x[0] === c) ? 'Paste a new key to replace' : 'Paste key'}\"></label>`).join('')}</div>\n   <div class=\"row\"><button class=\"btn yel\" type=\"submit\">Check and save keys</button><span class=\"status\" id=\"kmsg\" role=\"status\"></span></div></form></div>\n  <div class=\"card\" style=\"margin-top:14px\"><h2>Post a job yourself</h2><p class=\"muted\" style=\"margin-top:-6px\">For vacancies you hear about directly. It stays on the site for 30 days.</p>\n   <form id=\"jpost\" style=\"display:grid;gap:12px\"><div class=\"grid2\"><label>Job title<input name=\"t\" required maxlength=\"140\" placeholder=\"Senior Piping Designer (S3D)\"></label><label>Company<input name=\"co\" maxlength=\"100\"></label>\n    <label>Country<select name=\"c\" required><option value=\"\">Choose\u2026</option>${opts}</select></label><label>City or location<input name=\"loc\" maxlength=\"100\" placeholder=\"Abu Dhabi\"></label>\n    <label>Discipline<select name=\"d\">${dopts}</select></label><label>Salary (optional)<input name=\"sal\" maxlength=\"60\"></label></div>\n    <label>Application link<input name=\"u\" type=\"url\" required placeholder=\"https://careers.example.com/job/123\"></label>\n    <label>Short description<textarea name=\"s\" maxlength=\"600\" placeholder=\"Experience, software, project type, contract length\u2026\"></textarea></label>\n    <div class=\"row\"><button class=\"btn yel\" type=\"submit\">Post job</button><span class=\"status\" id=\"jmsg\" role=\"status\"></span></div></form></div>\n  ${J.manual.length ? `<h2 style=\"margin-top:20px\">Your posts</h2><div class=\"jl\">${J.manual.map(j => item(j, 1)).join('')}</div>` : ''}\n  <h2 style=\"margin-top:20px\">Fetched today (${J.today.length})</h2><div class=\"jl\">${J.today.map(j => item(j)).join('') || '<div class=\"card empty\">Nothing fetched yet today.</div>'}</div>`;\n  const run = async (restart, btn) => { btn.disabled = true; try { const r = await api('/api/admin/jobs/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ restart }) }); loadJobs(r.message); } catch (err) { btn.disabled = false; alertMsg(err.message); } };\n  const alertMsg = m => { const p = document.createElement('p'); p.className = 'status err'; p.textContent = m; app.prepend(p); };\n  document.getElementById('jrun').onclick = e => run(false, e.currentTarget);\n  document.getElementById('jre').onclick = e => run(true, e.currentTarget);\n  document.getElementById('jkeys').onsubmit = async e => {\n    e.preventDefault(); const keys = Object.fromEntries([...new FormData(e.target)].filter(([, v]) => v.trim())), m = document.getElementById('kmsg');\n    if (!Object.keys(keys).length) { m.className = 'status err'; m.textContent = 'Paste at least one key.'; return; }\n    m.className = 'status'; m.textContent = 'Checking with Jooble\u2026';\n    try { const r = await api('/api/admin/jobs/keys', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ keys }) }); loadJobs(r.message); }\n    catch (err) { m.className = 'status err'; m.textContent = err.message; }\n  };\n  document.getElementById('jpost').onsubmit = async e => {\n    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), m = document.getElementById('jmsg');\n    try { const r = await api('/api/admin/jobs/post', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(f) }); loadJobs(r.message); }\n    catch (err) { m.className = 'status err'; m.textContent = err.message; }\n  };\n}\napp.addEventListener('click', async e => {\n  const h = e.target.closest('[data-jhide]'), d = e.target.closest('[data-jdel]');\n  if (!h && !d) return;\n  if (d && !confirm('Delete this job post?')) return;\n  const [act, id] = d ? ['delete', d.dataset.jdel] : [h.dataset.h === '1' ? 'unhide' : 'hide', h.dataset.jhide];\n  try { const r = await api('/api/admin/jobs/' + act, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) }); loadJobs(r.message); } catch (err) { alert(err.message); }\n});\nif (KEY) loadBooks().catch(() => { KEY = ''; });\n</script>\n</body></html>\n";
