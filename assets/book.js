@@ -1,6 +1,6 @@
 /* Pipe Ref books: live catalog from shop.piperef.net, free preview (pdf.js), Razorpay checkout, download and resend. */
 const P=document.getElementById('p-book');
-const V='20261128a';
+const V='20261128b';
 const SHOP='https://shop.piperef.net/api/book';
 if(!document.getElementById('bk-css')){const st=document.createElement('style');st.id='bk-css';st.textContent=`
 #p-book .bk{display:grid;gap:30px;margin-bottom:30px}
@@ -61,6 +61,15 @@ if(!document.getElementById('bk-css')){const st=document.createElement('style');
 #p-book .bk-pr{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}#p-book .bk-pr b{font-size:20px;font-variant-numeric:tabular-nums}
 #p-book .bk-pr s{color:var(--muted);font-size:14px}#p-book .bk-pr em{font-style:normal;font-size:12.5px;font-weight:700;color:#1F8A4C;background:rgba(31,138,76,.1);border-radius:999px;padding:1px 8px}
 #p-book .bk-cur s{color:#8592A3;font-size:13px;margin-left:6px;font-weight:400}#p-book .bk-cur em{font-style:normal;font-size:11.5px;font-weight:700;color:#1F8A4C;background:rgba(31,138,76,.1);border-radius:999px;padding:1px 7px;align-self:flex-start;margin-top:2px}
+#p-book .bk-more{font-size:13.5px;font-weight:600;color:var(--accent)}
+#p-book .bk-grid{grid-template-columns:repeat(auto-fill,minmax(230px,280px))}
+#p-book .bk-card{grid-template-rows:auto auto 1fr auto}
+#p-book .bk-soon{cursor:default;border-style:dashed;background:var(--paper);grid-template-rows:auto auto 1fr}
+#p-book .bk-soon:hover{transform:none;box-shadow:none}
+#p-book .bk-soon-art{aspect-ratio:560/792;border-radius:6px;background:linear-gradient(160deg,#E8EEFC,#F7F9FD);display:grid;place-items:center}
+:root[data-theme=dark] #p-book .bk-soon-art{background:linear-gradient(160deg,#16233D,#0F1830)}
+#p-book .bk-soon-art svg{width:46%;fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+#p-book .bk-soon-p{margin:0;font-size:13.5px;color:var(--muted)}
 #p-book .bk-kick{font-size:13px;color:#FACC15;margin:0;font-weight:600}
 #p-book .bk-back{display:inline-flex;gap:6px;align-items:center;font-size:14px;margin-bottom:10px}
 #p-book .bk-toc2{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 18px}
@@ -68,6 +77,7 @@ if(!document.getElementById('bk-css')){const st=document.createElement('style');
 #p-book .bk-desc p{margin:0 0 10px}
 #bkDlg .seg button s{opacity:.7;font-weight:400;margin-left:4px}
 @media(max-width:520px){#p-book .bk-price{grid-template-columns:1fr}}
+@media(max-width:600px){#p-book .bk-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#p-book .bk-card{padding:10px;gap:8px}#p-book .bk-card h2{font-size:15px}#p-book .bk-pr b{font-size:17px}#p-book .bk-soon-p{font-size:12.5px}}
 @media(max-width:820px){#p-book .bk-hero{grid-template-columns:minmax(0,1fr)}#p-book .bk-cover{max-width:220px;margin:0 auto}#p-book .bk-two{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){#p-book .bk-cover{transform:none}}
 `;document.head.appendChild(st);}
@@ -88,20 +98,20 @@ async function load(){
 function route(){
   if(BOOKS===null){APP.innerHTML='<p class="bk-small">The books could not be loaded right now. Please refresh in a minute.</p>';return;}
   if(!BOOKS.length){APP.innerHTML='<div class="bk-sec"><h2>Coming soon</h2><p>The first books are being prepared. Check back soon.</p></div>';return;}
-  const id=decodeURIComponent(location.hash.slice(1));const b=BOOKS.find(x=>x.id===id)||(BOOKS.length===1?BOOKS[0]:null);
+  const id=decodeURIComponent(location.hash.slice(1));const b=BOOKS.find(x=>x.id===id);
   b?detail(b):grid();
 }
-addEventListener('hashchange',()=>{route();P.scrollIntoView({block:'start'});});
-function grid(){BOOK=null;
+addEventListener('hashchange',()=>{route();scrollTo({top:0});});
+function grid(){BOOK=null;document.title='Piping Design Books (PDF) – Practical Guides for Piping Designers | Pipe Ref';
   APP.innerHTML=`<div class="bk-grid">${BOOKS.map(b=>`<article class="bk-card" data-id="${esc(b.id)}" tabindex="0" role="link" aria-label="${esc(b.title)}">
    <img src="${esc(b.cover)}" alt="Cover of ${esc(b.title)}" loading="lazy" width="560" height="792"><div>${b.kicker?`<small>${esc(b.kicker)}</small>`:''}<h2>${esc(b.title)}</h2></div>
-   <div class="bk-pr">${priceLine(b,cur)}</div></article>`).join('')}</div>`;
+   <div class="bk-pr">${priceLine(b,cur)}</div><span class="bk-more">View book →</span></article>`).join('')}<article class="bk-card bk-soon" aria-label="New books on the way"><div class="bk-soon-art" aria-hidden="true"><svg viewBox="0 0 120 160"><rect x="14" y="10" width="92" height="140" rx="6"/><path d="M34 46h52M34 60h40M34 74h46"/><circle cx="60" cy="112" r="16"/><path d="M60 104v8l6 4"/></svg></div><div><small>Coming soon</small><h2>New books are on the way</h2></div><p class="bk-soon-p">More practical guides for piping designers are being written. Check back soon.</p></article></div>`;
 }
-P.addEventListener('click',e=>{const c=e.target.closest('.bk-card');if(c){location.hash=c.dataset.id;}});
-P.addEventListener('keydown',e=>{const c=e.target.closest('.bk-card');if(c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();location.hash=c.dataset.id;}});
+P.addEventListener('click',e=>{const c=e.target.closest('.bk-card:not(.bk-soon)');if(c){location.hash=c.dataset.id;}});
+P.addEventListener('keydown',e=>{const c=e.target.closest('.bk-card:not(.bk-soon)');if(c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();location.hash=c.dataset.id;}});
 function detail(b){BOOK=b;
   const paras=String(b.desc||'').split(/\n\s*\n/).map(p=>`<p>${esc(p).replace(/\n/g,'<br>')}</p>`).join('');
-  APP.innerHTML=`${BOOKS.length>1?'<a class="bk-back" href="#">← All books</a>':''}
+  APP.innerHTML=`<a class="bk-back" href="#">← All books</a>
 <section class="bk-hero">
  <img class="bk-cover" src="${esc(b.cover)}" width="560" height="792" alt="Cover of ${esc(b.title)}">
  <div class="bk-info">${b.kicker?`<p class="bk-kick">${esc(b.kicker)}</p>`:''}
