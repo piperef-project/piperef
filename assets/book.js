@@ -102,10 +102,10 @@ function route(){
   b?detail(b):grid();
 }
 addEventListener('hashchange',()=>{route();scrollTo({top:0});});
-function grid(){BOOK=null;document.title='Piping Design Books (PDF) – Practical Guides for Piping Designers | Pipe Ref';
+function grid(){BOOK=null;document.title='Engineering Books (PDF) – Practical Guides for Engineers and Designers | Pipe Ref';
   APP.innerHTML=`<div class="bk-grid">${BOOKS.map(b=>`<article class="bk-card" data-id="${esc(b.id)}" tabindex="0" role="link" aria-label="${esc(b.title)}">
    <img src="${esc(b.cover)}" alt="Cover of ${esc(b.title)}" loading="lazy" width="560" height="792"><div>${b.kicker?`<small>${esc(b.kicker)}</small>`:''}<h2>${esc(b.title)}</h2></div>
-   <div class="bk-pr">${priceLine(b,cur)}</div><span class="bk-more">View book →</span></article>`).join('')}<article class="bk-card bk-soon" aria-label="New books on the way"><div class="bk-soon-art" aria-hidden="true"><svg viewBox="0 0 120 160"><rect x="14" y="10" width="92" height="140" rx="6"/><path d="M34 46h52M34 60h40M34 74h46"/><circle cx="60" cy="112" r="16"/><path d="M60 104v8l6 4"/></svg></div><div><small>Coming soon</small><h2>New books are on the way</h2></div><p class="bk-soon-p">More practical guides for piping designers are being written. Check back soon.</p></article></div>`;
+   <div class="bk-pr">${priceLine(b,cur)}</div><span class="bk-more">View book →</span></article>`).join('')}<article class="bk-card bk-soon" aria-label="New books on the way"><div class="bk-soon-art" aria-hidden="true"><svg viewBox="0 0 120 160"><rect x="14" y="10" width="92" height="140" rx="6"/><path d="M34 46h52M34 60h40M34 74h46"/><circle cx="60" cy="112" r="16"/><path d="M60 104v8l6 4"/></svg></div><div><small>Coming soon</small><h2>New books are on the way</h2></div><p class="bk-soon-p">More practical guides for engineers and designers in other disciplines are being written. Check back soon.</p></article></div>`;
 }
 P.addEventListener('click',e=>{const c=e.target.closest('.bk-card:not(.bk-soon)');if(c){location.hash=c.dataset.id;}});
 P.addEventListener('keydown',e=>{const c=e.target.closest('.bk-card:not(.bk-soon)');if(c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();location.hash=c.dataset.id;}});
