@@ -1,6 +1,7 @@
 /* What's new: a small card shown once per release, bottom right. Newest first; bump nothing else, the first id is the release. */
 (function(){
 const NEWS=[
+{id:'2026-11-28c',date:'28 Nov 2026',tag:'New',title:'Daily engineering job alerts',text:'New piping, mechanical, process and other engineering vacancies every morning. Filter by country and discipline, then apply.',href:'jobs.html'},
 {id:'2026-11-28b',date:'28 Nov 2026',tag:'New',title:'Engineering books (PDF)',text:'Practical PDF books for engineers and designers, starting with From P&ID to Routed Line. Read the first pages free.',href:'books.html'},
 {id:'2026-11-27a',date:'27 Nov 2026',tag:'New',title:'Elbow nozzle calculator',text:'Enter bend length, nozzle length, bend angle and radius to get tangent and arc lengths, developed length and end offsets, with a drawing to scale.',href:'elbow-nozzle.html'},
 {id:'2026-11-26a',date:'26 Nov 2026',tag:'New',title:'Piping spec assistant',text:'Open your piping spec PDF and search the gasket, bolting, branch fitting or valve for a class and size. Rows and page numbers, and the PDF never leaves your browser.',href:'piping-spec-assistant.html'},
