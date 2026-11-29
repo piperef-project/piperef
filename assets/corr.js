@@ -51,9 +51,9 @@ const ABC='23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const newRef=type=>{const d=new Date(),p=n=>String(n).padStart(2,'0');let r='';const a=new Uint8Array(4);(crypto||window.msCrypto).getRandomValues(a);a.forEach(b=>r+=ABC[b%ABC.length]);
  return `PR-${type==='Question'?'Q':type==='New tool idea'?'I':'C'}-${String(d.getFullYear()).slice(2)}${p(d.getMonth()+1)}${p(d.getDate())}-${r}`;};
 let LOG={datasets:{},items:[]},LIVE=false;
-const API=(()=>{try{return localStorage.getItem('pr_api')||'https://api.piperef.site'}catch(e){return 'https://api.piperef.site'}})();
+const API=(()=>{try{return localStorage.getItem('pr_api')||'https://shop.piperef.net'}catch(e){return 'https://shop.piperef.net'}})();
 const getJ=(u,o)=>fetch(u,o).then(r=>r.ok?r.json():Promise.reject(r.status));
-const loaded=getJ(API+'/api/log',{cache:'no-cache'}).then(j=>{LOG=j;LIVE=true;})
+const loaded=getJ(API+'/api/log',{cache:'no-cache'}).then(async j=>{if(!j.datasets||!Object.keys(j.datasets).length){try{j.datasets=(await getJ('assets/corrections.json',{cache:'no-cache'})).datasets||{};}catch(e){}}LOG=j;LIVE=true;})
  .catch(()=>getJ('assets/corrections.json',{cache:'no-cache'}).then(j=>{LOG=j;}).catch(()=>{}));
 const ver=k=>LOG.datasets&&LOG.datasets[k]?LOG.datasets[k]:null;
 

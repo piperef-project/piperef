@@ -1,8 +1,8 @@
 /* Learn pages: knowledge base search, lessons learned + shared stories, discussions.
    Content for the knowledge base and typical cases is static HTML in the page; stories and discussions come from the API (moderated). */
 (function(){
-const API='https://api.piperef.site';
-const LIVE=/(^|\.)piperef\.(site|net)$/.test(location.hostname);
+const API='https://shop.piperef.net';
+const LIVE=/(^|\.)piperef\.(site|net)$/.test(location.hostname)||(()=>{try{return !!localStorage.getItem('pr_live')}catch(e){return false}})();
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const para=s=>esc(s).split(/\n{2,}/).map(p=>`<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
 const TOP={general:'General',layout:'Piping layout',modelling:'3D modelling (S3D, E3D)',materials:'Materials and specs',stress:'Stress and supports',site:'Construction and site',careers:'Careers and industry'};
@@ -31,7 +31,7 @@ function bindForm(form,path,done){
   msg.className='lf-msg';msg.textContent='';
   if(!d.consent){msg.className='lf-msg bad';msg.textContent='Please tick the box to confirm nothing confidential is included.';return;}
   btn.disabled=true;msg.textContent='Sending…';
-  try{await post(p,d);form.reset();msg.className='lf-msg ok';msg.textContent=LIVE?'Thanks. Your post is waiting for review and will appear once approved.':'Preview only: nothing was sent.';done&&done();}
+  try{const j=await post(p,d);form.reset();msg.className='lf-msg ok';msg.textContent=!LIVE?'Preview only: nothing was sent.':j.status==='published'?'Posted.':'Thanks. Your story is waiting for review and will appear once approved.';done&&done(j);}
   catch(err){msg.className='lf-msg bad';msg.textContent=err.message;}
   btn.disabled=false;});}
 const chipsBind=(wrap,attr,fn)=>wrap&&wrap.addEventListener('click',e=>{const b=e.target.closest('.kb-chip');if(!b)return;wrap.querySelectorAll('.kb-chip').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));fn(b.dataset[attr]);});
@@ -76,41 +76,66 @@ async function initLessons(P){
   catch(e){box.innerHTML='<p class="ll-sub">Stories could not load right now. Please try again later.</p>';}};
  load();bindForm(P.querySelector('#stForm'),'/api/stories');}
 
-/* ---------- discussions ---------- */
+/* ---------- discussions: topic chat rooms ---------- */
+const ROOMD={general:'Anything about piping and engineering work',layout:'Plot plans, routing, nozzles, access and pipe racks',modelling:'S3D, E3D, PDMS, Plant 3D and model reviews',materials:'Piping classes, PMS, valves, gaskets and bolting',stress:'Flexibility, supports, CAESAR II and loads',site:'Fabrication, erection, hydrotest and site queries',careers:'Jobs, interviews, salaries and learning'};
+const CMOCK=[{id:1,n:'Preview example',r:'Piping designer',b:'Preview only. What straight length do you keep before a pump suction when the vendor gives none?',at:Date.now()-36e5},{id:2,n:'Preview example',r:'Senior designer',b:'Most specs ask for 5D minimum, more for double-suction pumps.',at:Date.now()-30e5,q:{id:1,n:'Preview example',b:'What straight length do you keep before a pump suction…'}}];
+const ls=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');localStorage.setItem(k,JSON.stringify(v));}catch(e){return null;}};
+const linkify=s=>esc(s).replace(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)]/g,u=>`<a href="${u}" target="_blank" rel="noopener nofollow ugc">${u}</a>`).replace(/\n/g,'<br>');
+const hue=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))%360;return h;};
+const hm=t=>new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+const dayLbl=t=>{const d=new Date(t),n=new Date(),y=new Date(Date.now()-864e5);const k=x=>x.toDateString();return k(d)===k(n)?'Today':k(d)===k(y)?'Yesterday':d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});};
 function initForum(P){
  if(P.__fm)return;P.__fm=1;
- let T='all';const list=P.querySelector('#fmList'),tl=P.querySelector('#fmThreads'),one=P.querySelector('#fmThread');
- const loadList=async()=>{tl.innerHTML='<p class="ll-sub">Loading discussions…</p>';
-  try{const j=await get('/api/forum/threads'+(T==='all'?'':'?topic='+T));
-   tl.innerHTML=j.items.length?`<ul class="fm-list">${j.items.map(t=>`<li><a href="#t-${t.id}" class="fm-row"><span class="fm-t">${esc(t.title)}</span><span class="fm-ex">${esc(t.body)}${t.body.length>=220?'…':''}</span><span class="fm-meta"><span class="ll-tag">${esc(TOP[t.topic]||t.topic)}</span>${esc(t.name)}${t.role?' · '+esc(t.role):''} · ${fmtD(t.date)} · ${t.replies} ${t.replies===1?'reply':'replies'}</span></a></li>`).join('')}</ul>`
-    :`<p class="ll-sub">No discussions in this topic yet. <a href="#new">Start one</a>.</p>`;}
-  catch(e){tl.innerHTML='<p class="ll-sub">Discussions could not load right now. Please try again later.</p>';}};
- const replyForm=(tid,parent)=>`<form class="lf fm-rf" data-parent="${parent||''}" novalidate><div class="lf-grid">
-   <label class="lf-f lf-w"><span>${parent?'Your reply to this comment':'Your reply'}</span><textarea name="body" rows="4" maxlength="4000" required></textarea></label>
-   <label class="lf-f"><span>Display name</span><input name="name" maxlength="60" required></label><label class="lf-f"><span>Your role <i>optional</i></span><input name="role" maxlength="60"></label>
-   <label class="lf-hp" aria-hidden="true">Leave empty<input name="botcheck" tabindex="-1" autocomplete="off"></label>
-   <label class="lf-ck lf-w"><input type="checkbox" name="consent" required> No company, client, project or personal names, and nothing confidential.</label></div>
-   <div class="lf-act"><button class="lf-btn" type="submit">Submit reply for review</button><span class="lf-msg" role="status"></span></div></form>`;
- const showThread=async id=>{list.hidden=true;one.hidden=false;one.innerHTML='<p class="ll-sub">Loading…</p>';
-  try{const {thread:t,replies:rs}=await get('/api/forum/threads/'+id);
-   const top=rs.filter(r=>!r.parent),kids=p=>rs.filter(r=>r.parent===p);
-   const rep=(r,lvl)=>`<div class="fm-rep${lvl?' fm-kid':''}" id="r-${r.id}"><div class="fm-meta"><b>${esc(r.name)}</b>${r.role?' · '+esc(r.role):''} · ${fmtD(r.date)}</div>${para(r.body)}${lvl?'':`<button class="fm-rbtn" type="button" data-r="${r.id}">Reply</button><div class="fm-rslot"></div>`}${kids(r.id).map(k=>rep(k,1)).join('')}</div>`;
-   one.innerHTML=`<a class="fm-back" href="#">← All discussions</a><article class="fm-op"><span class="ll-tag">${esc(TOP[t.topic]||t.topic)}</span><h2>${esc(t.title)}</h2><div class="fm-meta"><b>${esc(t.name)}</b>${t.role?' · '+esc(t.role):''} · ${fmtD(t.date)}</div>${para(t.body)}</article>
-    <h3 class="fm-h">${rs.length} ${rs.length===1?'reply':'replies'}</h3>${top.map(r=>rep(r,0)).join('')||'<p class="ll-sub">No replies yet.</p>'}
-    <h3 class="fm-h">Add a reply</h3>${replyForm(id,null)}`;
-   one.querySelectorAll('.fm-rf').forEach(f=>bindForm(f,`/api/forum/threads/${id}/replies`));
-   one.addEventListener('click',e=>{const b=e.target.closest('.fm-rbtn');if(!b)return;const slot=b.nextElementSibling;if(slot.innerHTML){slot.innerHTML='';return;}
-    slot.innerHTML=replyForm(id,b.dataset.r);const f=slot.querySelector('form');
-    bindFormParent(f,id,b.dataset.r);f.querySelector('textarea').focus();});
-   document.title=t.title+' | Discussions | Pipe Ref';P.scrollIntoView({block:'start'});}
-  catch(e){one.innerHTML='<a class="fm-back" href="#">← All discussions</a><p class="ll-sub">That discussion was not found or is waiting for review.</p>';}};
- const bindFormParent=(f,id,parent)=>{f.addEventListener('submit',e=>{const h=f.querySelector('[name=parent]')||Object.assign(document.createElement('input'),{type:'hidden',name:'parent'});h.value=parent;f.appendChild(h);},{capture:true});bindForm(f,`/api/forum/threads/${id}/replies`);};
- const nf=[P.querySelector('#new'),P.querySelector('#fmForm')];const route=()=>{const m=location.hash.match(/^#t-(\d+)$/);nf.forEach(x=>x.hidden=!!m);if(m)showThread(+m[1]);else{one.hidden=true;list.hidden=false;document.title='Discussions | Pipe Ref';if(location.hash==='#new')setTimeout(()=>P.querySelector('#new').scrollIntoView({block:'start'}),30);}};
- window.addEventListener('hashchange',route);
- chipsBind(P.querySelector('#fmList .kb-chips'),'t',v=>{T=v;loadList();});
- one.addEventListener('click',e=>{if(e.target.closest('.fm-back')){e.preventDefault();history.pushState(null,'',location.pathname);route();}});
- bindForm(P.querySelector('#fmForm'),'/api/forum/threads');
- loadList();route();}
+ const log=P.querySelector('#ctLog'),form=P.querySelector('#ctForm'),ta=form.querySelector('textarea'),who=P.querySelector('#ctWho'),rep=P.querySelector('#ctRep'),hint=P.querySelector('#ctHint'),newB=P.querySelector('#ctNew');
+ let ROOM=(location.hash.match(/^#room-([a-z]+)$/)||[])[1];if(!TOP[ROOM])ROOM=ls('pr_chat_room')||'general';if(!TOP[ROOM])ROOM='general';
+ let MSG=[],LAST=0,REPLY=null,timer=null,busy=false;const mine=new Set(ls('pr_chat_mine')||[]);
+ const me=()=>ls('pr_chat_me')||{};
+ const sayHint=(t,bad)=>{hint.textContent=t;hint.className='ct-hint'+(bad?' bad':'');};
+ const setWho=()=>{const m=me();who.hidden=!!(m.name&&m.ok);if(m.name&&m.ok)hint.innerHTML=`Posting as <b>${esc(m.name)}</b>${m.role?' · '+esc(m.role):''} · <button type="button" class="ct-chg">change</button> · Enter to send, Shift+Enter for a new line`;else{who.querySelector('[name=name]').value=m.name||'';who.querySelector('[name=role]').value=m.role||'';sayHint('Enter your name once to start chatting.');}};
+ const near=()=>log.scrollHeight-log.scrollTop-log.clientHeight<120;
+ const bubble=m=>`<div class="ct-m${mine.has(ROOM+':'+m.id)?' me':''}" id="m-${m.id}"><span class="ct-av" style="--h:${hue(m.n)}" aria-hidden="true">${esc(m.n.trim()[0]||'?').toUpperCase()}</span><div class="ct-bd"><div class="ct-mh"><b>${esc(m.n)}</b>${m.r?`<span>${esc(m.r)}</span>`:''}<time>${hm(m.at)}</time></div>${m.q?`<a class="ct-q" href="#m-${m.q.id}" data-jump="${m.q.id}"><b>${esc(m.q.n)}</b>${esc(m.q.b)}</a>`:''}<div class="ct-tx">${linkify(m.b)}</div><button type="button" class="ct-rb" data-rid="${m.id}">Reply</button></div></div>`;
+ const render=(stick)=>{
+  if(!MSG.length){log.innerHTML=`<p class="ct-empty">No messages in ${esc(TOP[ROOM])} yet. Start the conversation below.</p>`;return;}
+  let h='',d='';for(const m of MSG){const l=dayLbl(m.at);if(l!==d){d=l;h+=`<p class="ct-day"><span>${l}</span></p>`;}h+=bubble(m);}
+  log.innerHTML=h;if(stick)log.scrollTop=log.scrollHeight;};
+ const roomsBar=P.querySelector('#ctRooms');
+ const paintRooms=()=>roomsBar.querySelectorAll('.ct-room').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.room===ROOM)));
+ const loadRooms=async()=>{if(!LIVE)return;try{const j=await get('/api/chat');roomsBar.querySelectorAll('.ct-room').forEach(b=>{const r=j.rooms[b.dataset.room],s=b.querySelector('[data-last]');s.textContent=r&&r.last?`${r.last.n}: ${r.last.b}`:'No messages yet';});}catch(e){}};
+ const poll=async(full)=>{if(busy)return;busy=true;
+  try{let items;if(!LIVE){items=full?CMOCK:[];}else{const j=await get('/api/chat/'+ROOM+(full||!LAST?'':'?after='+LAST));items=j.items;}
+   if(full){MSG=items;LAST=items.length?items[items.length-1].id:0;render(true);}
+   else if(items.length){const st=near();const ids=new Set(MSG.map(x=>x.id));items=items.filter(x=>!ids.has(x.id));if(items.length){MSG=MSG.concat(items).slice(-300);LAST=MSG[MSG.length-1].id;const top=log.scrollTop;render(st);if(!st){log.scrollTop=top;newB.hidden=false;}}}}
+  catch(e){if(full)log.innerHTML='<p class="ct-empty">Messages could not load right now. Check your connection.</p>';}
+  busy=false;};
+ const start=()=>{clearInterval(timer);timer=setInterval(()=>{if(!document.hidden&&TAB==='forum')poll(false);},5000);};
+ const openRoom=r=>{ROOM=r;ls('pr_chat_room',r);paintRooms();P.querySelector('#ctTitle').textContent=TOP[r];P.querySelector('#ctDesc').textContent=ROOMD[r]||'';ta.placeholder='Message '+TOP[r];
+  history.replaceState(null,'','#room-'+r);clearReply();newB.hidden=true;log.innerHTML='<p class="ct-empty">Loading messages…</p>';MSG=[];LAST=0;poll(true);};
+ const clearReply=()=>{REPLY=null;rep.hidden=true;};
+ roomsBar.addEventListener('click',e=>{const b=e.target.closest('.ct-room');if(b&&b.dataset.room!==ROOM)openRoom(b.dataset.room);});
+ log.addEventListener('scroll',()=>{if(near())newB.hidden=true;});
+ newB.addEventListener('click',()=>{log.scrollTop=log.scrollHeight;newB.hidden=true;});
+ log.addEventListener('click',e=>{const r=e.target.closest('.ct-rb');if(r){const m=MSG.find(x=>x.id===+r.dataset.rid);if(!m)return;REPLY=m;rep.hidden=false;rep.querySelector('b').textContent=m.n;rep.querySelector('i').textContent=m.b.slice(0,90);ta.focus();return;}
+  const q=e.target.closest('[data-jump]');if(q){e.preventDefault();const t=P.querySelector('#m-'+q.dataset.jump);if(t){t.scrollIntoView({block:'center',behavior:'smooth'});t.classList.add('hl');setTimeout(()=>t.classList.remove('hl'),1600);}}});
+ rep.querySelector('button').addEventListener('click',clearReply);
+ hint.addEventListener('click',e=>{if(e.target.closest('.ct-chg')){const m=me();m.ok=false;ls('pr_chat_me',m);setWho();}});
+ const grow=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,160)+'px';};
+ ta.addEventListener('input',grow);
+ ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
+ form.addEventListener('submit',async e=>{e.preventDefault();const body=ta.value.trim();if(!body)return;
+  let m=me();if(!(m.name&&m.ok)){const n=who.querySelector('[name=name]').value.trim(),r=who.querySelector('[name=role]').value.trim(),ok=who.querySelector('[name=consent]').checked;
+   if(!n){sayHint('Enter your name first.',1);who.querySelector('[name=name]').focus();return;}
+   if(!ok){sayHint('Please tick the box to confirm you won\'t post anything confidential.',1);return;}
+   m={name:n,role:r,ok:true};ls('pr_chat_me',m);}
+  const btn=form.querySelector('.ct-send');btn.disabled=true;
+  try{if(!LIVE){sayHint('Preview only: nothing was sent.');}
+   else{const j=await post('/api/chat/'+ROOM,{body,name:m.name,role:m.role,reply:REPLY?REPLY.id:null,consent:true,botcheck:form.querySelector('[name=botcheck]').value});
+    mine.add(ROOM+':'+j.item.id);ls('pr_chat_mine',[...mine].slice(-500));
+    if(!MSG.some(x=>x.id===j.item.id)){MSG.push(j.item);LAST=Math.max(LAST,j.item.id);}render(true);const rs=roomsBar.querySelector(`[data-room="${ROOM}"] [data-last]`);if(rs)rs.textContent=`${j.item.n}: ${j.item.b.slice(0,80)}`;}
+   ta.value='';grow();clearReply();setWho();}
+  catch(err){sayHint(err.message,1);}
+  btn.disabled=false;ta.focus();});
+ setWho();openRoom(ROOM);loadRooms();start();setInterval(()=>{if(!document.hidden&&TAB==='forum')loadRooms();},60000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&TAB==='forum')poll(false);});}
 
 window.renderLearn=()=>{const k=typeof TAB!=='undefined'?TAB:'';const P=document.getElementById('p-'+k);if(!P)return;
  if(k==='kb'||k==='iq')initKB(P);else if(k==='gl')initGL(P);else if(k==='lessons')initLessons(P);else if(k==='forum')initForum(P);};
