@@ -292,3 +292,19 @@ if(cur!=='en'){document.documentElement.lang=cur;load().then(()=>go(cur)).catch(
 (function(){const op=h=>{if(!h||!/^#vf-/.test(h))return;const d=document.querySelector(h);if(d&&d.tagName==='DETAILS'){d.open=true;setTimeout(()=>d.scrollIntoView({behavior:'smooth',block:'start'}),30);}};
 document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#vf-"]');if(a){e.preventDefault();history.replaceState(null,'',a.getAttribute('href'));op(a.getAttribute('href'));}});
 if(location.hash)window.addEventListener('load',()=>op(location.hash));})();
+
+/* chat reply alerts on every page: red badge on Discussions and a one-time note when someone replies to you */
+(()=>{const ls=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');localStorage.setItem(k,JSON.stringify(v));}catch(e){return null;}};
+ const mine=ls('pr_chat_mine')||[];if(!mine.length)return;
+ const byRoom={};mine.forEach(x=>{const[r,i]=String(x).split(':');(byRoom[r]||(byRoom[r]=[])).push(i);});
+ const paint=n=>{document.querySelectorAll('a.navbtn[data-t="forum"]').forEach(a=>{let b=a.querySelector('.nv-badge');if(!n){b&&b.remove();return;}if(!b){b=document.createElement('span');b.className='nv-badge';a.appendChild(b);}b.textContent=n>9?'9+':n;b.setAttribute('aria-label',n+' new replies to you');});
+  const mb=document.querySelector('#menuBtn,.menu-btn,[aria-controls="side"]');if(mb){let d=mb.querySelector('.nv-dot');if(!n){d&&d.remove();}else if(!d){d=document.createElement('span');d.className='nv-dot';mb.appendChild(d);}}};
+ const count=j=>{const seen=ls('pr_chat_seen')||{},mi=new Set(mine);let n=0;const per={};for(const[r,l]of Object.entries(j||{})){const k=l.filter(x=>!mi.has(r+':'+x.id)&&x.id>(seen[r]||0)).length;per[r]=k;n+=k;}return{n,per};};
+ const run=async()=>{const last=ls('pr_chat_chk')||0;let j=ls('pr_chat_rep');
+  if(!j||Date.now()-last>120000){try{const q=Object.entries(byRoom).map(([r,ids])=>r+':'+ids.slice(-200).join('.')).join(',');const r=await fetch('https://shop.piperef.net/api/chat/replies?r='+encodeURIComponent(q));if(r.ok){j=await r.json();ls('pr_chat_rep',j);ls('pr_chat_chk',Date.now());}}catch(e){}}
+  const{n,per}=count(j);window.__chatUnread=per;paint(n);document.dispatchEvent(new CustomEvent('chat-unread',{detail:per}));
+  const told=ls('pr_chat_told')||0;if(n&&n>told&&!/discussions\.html/.test(location.pathname)){ls('pr_chat_told',n);const t=document.createElement('a');t.className='chat-toast';t.href='discussions.html';t.innerHTML=`<b>${n} new ${n===1?'reply':'replies'} to you</b><span>Open Discussions</span>`;document.body.appendChild(t);setTimeout(()=>t.classList.add('on'),50);setTimeout(()=>{t.classList.remove('on');setTimeout(()=>t.remove(),400);},9000);}
+  if(!n)ls('pr_chat_told',0);};
+ window.__chatAlertsRun=()=>{ls('pr_chat_chk',0);run();};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(run,800));else setTimeout(run,800);
+ setInterval(()=>{if(!document.hidden)run();},150000);})();

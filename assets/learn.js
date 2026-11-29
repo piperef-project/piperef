@@ -87,32 +87,36 @@ const dayLbl=t=>{const d=new Date(t),n=new Date(),y=new Date(Date.now()-864e5);c
 function initForum(P){
  if(P.__fm)return;P.__fm=1;
  const log=P.querySelector('#ctLog'),form=P.querySelector('#ctForm'),ta=form.querySelector('textarea'),who=P.querySelector('#ctWho'),rep=P.querySelector('#ctRep'),hint=P.querySelector('#ctHint'),newB=P.querySelector('#ctNew');
- let ROOM=(location.hash.match(/^#room-([a-z]+)$/)||[])[1];if(!TOP[ROOM])ROOM=ls('pr_chat_room')||'general';if(!TOP[ROOM])ROOM='general';
+ const hm0=location.hash.match(/^#room-([a-z]+)(?:\/m-(\d+))?$/)||[];let ROOM=hm0[1],JUMP=+hm0[2]||0,MAIL=false;if(!TOP[ROOM])ROOM=ls('pr_chat_room')||'general';if(!TOP[ROOM])ROOM='general';
  let MSG=[],LAST=0,REPLY=null,timer=null,busy=false;const mine=new Set(ls('pr_chat_mine')||[]);
+ const markSeen=()=>{if(!LAST)return;const s=ls('pr_chat_seen')||{};if((s[ROOM]||0)<LAST){s[ROOM]=LAST;ls('pr_chat_seen',s);}const u=window.__chatUnread||{};u[ROOM]=0;paintBadges(u);window.__chatAlertsRun&&setTimeout(window.__chatAlertsRun,1500);};
+ const paintBadges=u=>{P.querySelectorAll('.ct-room').forEach(b=>{let d=b.querySelector('.ct-dot');const n=(u||{})[b.dataset.room]||0;if(!n||b.dataset.room===ROOM){d&&d.remove();return;}if(!d){d=document.createElement('span');d.className='ct-dot';b.appendChild(d);}d.textContent=n;d.setAttribute('aria-label',n+' new replies to you');});};
+ document.addEventListener('chat-unread',e=>paintBadges(e.detail));
  const me=()=>ls('pr_chat_me')||{};
  const sayHint=(t,bad)=>{hint.textContent=t;hint.className='ct-hint'+(bad?' bad':'');};
- const setWho=()=>{const m=me();who.hidden=!!(m.name&&m.ok);if(m.name&&m.ok)hint.innerHTML=`Posting as <b>${esc(m.name)}</b>${m.role?' · '+esc(m.role):''} · <button type="button" class="ct-chg">change</button> · Enter to send, Shift+Enter for a new line`;else{who.querySelector('[name=name]').value=m.name||'';who.querySelector('[name=role]').value=m.role||'';sayHint('Enter your name once to start chatting.');}};
+ const setWho=()=>{const m=me();who.hidden=!!(m.name&&m.ok);who.querySelector('.ct-alert').hidden=!MAIL;if(m.name&&m.ok)hint.innerHTML=`Posting as <b>${esc(m.name)}</b>${m.role?' · '+esc(m.role):''}${MAIL?(m.notify&&m.email?' · email alerts on':' · email alerts off'):''} · <button type="button" class="ct-chg">change</button> · Enter to send, Shift+Enter for a new line`;else{who.querySelector('[name=name]').value=m.name||'';who.querySelector('[name=role]').value=m.role||'';who.querySelector('[name=email]').value=m.email||'';who.querySelector('[name=notify]').checked=!!m.notify;sayHint('Enter your name once to start chatting.');}};
  const near=()=>log.scrollHeight-log.scrollTop-log.clientHeight<120;
- const bubble=m=>`<div class="ct-m${mine.has(ROOM+':'+m.id)?' me':''}" id="m-${m.id}"><span class="ct-av" style="--h:${hue(m.n)}" aria-hidden="true">${esc(m.n.trim()[0]||'?').toUpperCase()}</span><div class="ct-bd"><div class="ct-mh"><b>${esc(m.n)}</b>${m.r?`<span>${esc(m.r)}</span>`:''}<time>${hm(m.at)}</time></div>${m.q?`<a class="ct-q" href="#m-${m.q.id}" data-jump="${m.q.id}"><b>${esc(m.q.n)}</b>${esc(m.q.b)}</a>`:''}<div class="ct-tx">${linkify(m.b)}</div><button type="button" class="ct-rb" data-rid="${m.id}">Reply</button></div></div>`;
+ const toMe=m=>m.q&&mine.has(ROOM+':'+m.q.id)&&!mine.has(ROOM+':'+m.id);
+ const bubble=m=>`<div class="ct-m${mine.has(ROOM+':'+m.id)?' me':''}${toMe(m)?' tome':''}" id="m-${m.id}"><span class="ct-av" style="--h:${hue(m.n)}" aria-hidden="true">${esc(m.n.trim()[0]||'?').toUpperCase()}</span><div class="ct-bd"><div class="ct-mh"><b>${esc(m.n)}</b>${m.r?`<span>${esc(m.r)}</span>`:''}${toMe(m)?'<em class="ct-tome">Reply to you</em>':''}<time>${hm(m.at)}</time></div>${m.q?`<a class="ct-q" href="#m-${m.q.id}" data-jump="${m.q.id}"><b>${esc(m.q.n)}</b>${esc(m.q.b)}</a>`:''}<div class="ct-tx">${linkify(m.b)}</div><button type="button" class="ct-rb" data-rid="${m.id}">Reply</button></div></div>`;
  const render=(stick)=>{
   if(!MSG.length){log.innerHTML=`<p class="ct-empty">No messages in ${esc(TOP[ROOM])} yet. Start the conversation below.</p>`;return;}
   let h='',d='';for(const m of MSG){const l=dayLbl(m.at);if(l!==d){d=l;h+=`<p class="ct-day"><span>${l}</span></p>`;}h+=bubble(m);}
   log.innerHTML=h;if(stick)log.scrollTop=log.scrollHeight;};
  const roomsBar=P.querySelector('#ctRooms');
  const paintRooms=()=>roomsBar.querySelectorAll('.ct-room').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.room===ROOM)));
- const loadRooms=async()=>{if(!LIVE)return;try{const j=await get('/api/chat');roomsBar.querySelectorAll('.ct-room').forEach(b=>{const r=j.rooms[b.dataset.room],s=b.querySelector('[data-last]');s.textContent=r&&r.last?`${r.last.n}: ${r.last.b}`:'No messages yet';});}catch(e){}};
+ const loadRooms=async()=>{if(!LIVE)return;try{const j=await get('/api/chat');if(j.mail!==MAIL){MAIL=!!j.mail;setWho();}roomsBar.querySelectorAll('.ct-room').forEach(b=>{const r=j.rooms[b.dataset.room],s=b.querySelector('[data-last]');s.textContent=r&&r.last?`${r.last.n}: ${r.last.b}`:'No messages yet';});}catch(e){}};
  const poll=async(full)=>{if(busy)return;busy=true;
   try{let items;if(!LIVE){items=full?CMOCK:[];}else{const j=await get('/api/chat/'+ROOM+(full||!LAST?'':'?after='+LAST));items=j.items;}
-   if(full){MSG=items;LAST=items.length?items[items.length-1].id:0;render(true);}
-   else if(items.length){const st=near();const ids=new Set(MSG.map(x=>x.id));items=items.filter(x=>!ids.has(x.id));if(items.length){MSG=MSG.concat(items).slice(-300);LAST=MSG[MSG.length-1].id;const top=log.scrollTop;render(st);if(!st){log.scrollTop=top;newB.hidden=false;}}}}
+   if(full){MSG=items;LAST=items.length?items[items.length-1].id:0;render(true);if(JUMP){const t=P.querySelector('#m-'+JUMP);JUMP=0;if(t){t.scrollIntoView({block:'center'});t.classList.add('hl');setTimeout(()=>t.classList.remove('hl'),2500);}}markSeen();}
+   else if(items.length){const st=near();const ids=new Set(MSG.map(x=>x.id));items=items.filter(x=>!ids.has(x.id));if(items.length){MSG=MSG.concat(items).slice(-300);LAST=MSG[MSG.length-1].id;const top=log.scrollTop;render(st);if(!st){log.scrollTop=top;newB.hidden=false;}else markSeen();}}}
   catch(e){if(full)log.innerHTML='<p class="ct-empty">Messages could not load right now. Check your connection.</p>';}
   busy=false;};
  const start=()=>{clearInterval(timer);timer=setInterval(()=>{if(!document.hidden&&TAB==='forum')poll(false);},5000);};
  const openRoom=r=>{ROOM=r;ls('pr_chat_room',r);paintRooms();P.querySelector('#ctTitle').textContent=TOP[r];P.querySelector('#ctDesc').textContent=ROOMD[r]||'';ta.placeholder='Message '+TOP[r];
-  history.replaceState(null,'','#room-'+r);clearReply();newB.hidden=true;log.innerHTML='<p class="ct-empty">Loading messages…</p>';MSG=[];LAST=0;poll(true);};
+  if(!JUMP)history.replaceState(null,'','#room-'+r);clearReply();newB.hidden=true;log.innerHTML='<p class="ct-empty">Loading messages…</p>';MSG=[];LAST=0;poll(true);};
  const clearReply=()=>{REPLY=null;rep.hidden=true;};
  roomsBar.addEventListener('click',e=>{const b=e.target.closest('.ct-room');if(b&&b.dataset.room!==ROOM)openRoom(b.dataset.room);});
- log.addEventListener('scroll',()=>{if(near())newB.hidden=true;});
+ log.addEventListener('scroll',()=>{if(near()){newB.hidden=true;markSeen();}});
  newB.addEventListener('click',()=>{log.scrollTop=log.scrollHeight;newB.hidden=true;});
  log.addEventListener('click',e=>{const r=e.target.closest('.ct-rb');if(r){const m=MSG.find(x=>x.id===+r.dataset.rid);if(!m)return;REPLY=m;rep.hidden=false;rep.querySelector('b').textContent=m.n;rep.querySelector('i').textContent=m.b.slice(0,90);ta.focus();return;}
   const q=e.target.closest('[data-jump]');if(q){e.preventDefault();const t=P.querySelector('#m-'+q.dataset.jump);if(t){t.scrollIntoView({block:'center',behavior:'smooth'});t.classList.add('hl');setTimeout(()=>t.classList.remove('hl'),1600);}}});
@@ -125,10 +129,12 @@ function initForum(P){
   let m=me();if(!(m.name&&m.ok)){const n=who.querySelector('[name=name]').value.trim(),r=who.querySelector('[name=role]').value.trim(),ok=who.querySelector('[name=consent]').checked;
    if(!n){sayHint('Enter your name first.',1);who.querySelector('[name=name]').focus();return;}
    if(!ok){sayHint('Please tick the box to confirm you won\'t post anything confidential.',1);return;}
-   m={name:n,role:r,ok:true};ls('pr_chat_me',m);}
+   const em=(who.querySelector('[name=email]').value||'').trim(),nt=MAIL&&who.querySelector('[name=notify]').checked;
+   if(nt&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){sayHint('Enter a valid email for reply alerts, or untick the box.',1);return;}
+   m={name:n,role:r,ok:true,email:nt?em:'',notify:nt};ls('pr_chat_me',m);}
   const btn=form.querySelector('.ct-send');btn.disabled=true;
   try{if(!LIVE){sayHint('Preview only: nothing was sent.');}
-   else{const j=await post('/api/chat/'+ROOM,{body,name:m.name,role:m.role,reply:REPLY?REPLY.id:null,consent:true,botcheck:form.querySelector('[name=botcheck]').value});
+   else{const j=await post('/api/chat/'+ROOM,{body,name:m.name,role:m.role,email:m.notify?m.email:'',notify:!!m.notify,reply:REPLY?REPLY.id:null,consent:true,botcheck:form.querySelector('[name=botcheck]').value});
     mine.add(ROOM+':'+j.item.id);ls('pr_chat_mine',[...mine].slice(-500));
     if(!MSG.some(x=>x.id===j.item.id)){MSG.push(j.item);LAST=Math.max(LAST,j.item.id);}render(true);const rs=roomsBar.querySelector(`[data-room="${ROOM}"] [data-last]`);if(rs)rs.textContent=`${j.item.n}: ${j.item.b.slice(0,80)}`;}
    ta.value='';grow();clearReply();setWho();}
