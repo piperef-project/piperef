@@ -268,6 +268,32 @@ async function fmNotify(env, subject, lines, link) {
     body: JSON.stringify({ from: env.MAIL_FROM || 'Pipe Ref <books@piperef.net>', to: ['contact.piperef@gmail.com'], subject, html }) }).catch(() => {});
 }
 const chPub = m => ({ id: m.id, n: m.n, r: m.r, b: m.b, at: m.at, q: m.q || null });
+const ROOM_NAME = { general: 'General', layout: 'Piping layout', modelling: '3D modelling', materials: 'Materials and specs', stress: 'Stress and supports', site: 'Construction and site', careers: 'Careers and industry' };
+async function chList(env, ctx, room) {
+  const ck = new Request(`${SHOP}/__chat/${room}/${await env.ORDERS.get('ch:v:' + room) || 0}`), c = caches.default;
+  const r = await c.match(ck); if (r) return r.json();
+  const list = (await chGet(env, room)).filter(x => !x.del).map(chPub);
+  ctx.waitUntil(c.put(ck, new Response(JSON.stringify(list), { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=4' } })));
+  return list;
+}
+const unsubSig = async (env, e) => (await hmac(env.DL_SECRET || 'x', 'unsub:' + e)).slice(0, 24);
+async function replyMail(env, room, msg, to) {
+  if (!env.RESEND_API_KEY || !to || !to.e || to.e === msg.e) return;
+  const c = caches.default, k = new Request(`${SHOP}/__mail/${encodeURIComponent(to.e)}`);
+  if (await c.match(k)) return;                         // at most one alert per person every 10 minutes
+  if (await env.ORDERS.get('ch:unsub:' + to.e)) return;
+  await c.put(k, new Response('1', { headers: { 'cache-control': 'max-age=600' } }));
+  const link = `https://piperef.net/discussions.html#room-${room}/m-${msg.id}`, un = `${SHOP}/api/chat/unsub?e=${encodeURIComponent(to.e)}&s=${await unsubSig(env, to.e)}`;
+  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#0F1B2D;max-width:560px">
+<p><b>${escH(msg.n)}</b> replied to your message in <b>${escH(ROOM_NAME[room] || room)}</b> on Pipe Ref.</p>
+<p style="border-left:3px solid #CBD5E1;padding-left:10px;color:#475569">${escH(to.b.slice(0, 200))}</p>
+<p style="background:#F1F5F9;border-radius:8px;padding:10px 12px">${escH(msg.b.slice(0, 600)).replace(/\n/g, '<br>')}</p>
+<p><a href="${link}" style="display:inline-block;background:#1E40AF;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold">Open the chat and reply</a></p>
+<p style="font-size:12px;color:#64748B">You get this because you asked for reply alerts on piperef.net. <a href="${un}">Stop these emails</a>.</p></div>`;
+  await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ from: env.MAIL_FROM || 'Pipe Ref <books@piperef.net>', to: [to.e], subject: `${msg.n} replied to you on Pipe Ref`, html, headers: { 'List-Unsubscribe': `<${un}>` } }) }).catch(() => {});
+}
+
 
 async function forumRoutes(req, env, ctx, path, url) {
   if (req.method === 'POST' && !ORIGINS.includes(req.headers.get('Origin') || '')) return json({ error: 'Not allowed.' }, 403);
@@ -279,15 +305,29 @@ async function forumRoutes(req, env, ctx, path, url) {
       await Promise.all(Object.keys(FM_TOPICS).map(async k => { const l = (await chGet(env, k)).filter(m => !m.del); const m = l[l.length - 1]; rooms[k] = { count: l.length, last: m ? { n: m.n, b: m.b.slice(0, 80), at: m.at } : null }; }));
       r = new Response(JSON.stringify({ rooms }), { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=20' } }); ctx.waitUntil(c.put(ck, r.clone()));
     }
-    return json(await r.json());
+    return json({ ...(await r.json()), mail: !!env.RESEND_API_KEY });
+  }
+  // replies to my messages: ?r=layout:3.7,general:5  ->  { layout: [{id, q, n, at}], ... }
+  if (req.method === 'GET' && path === '/api/chat/replies') {
+    const out = {};
+    for (const part of (url.searchParams.get('r') || '').split(',').slice(0, 7)) {
+      const [room, ids] = part.split(':'); if (!FM_TOPICS[room] || !ids) continue;
+      const want = new Set(ids.split('.').map(Number).filter(Boolean).slice(-200));
+      out[room] = (await chList(env, ctx, room)).filter(x => x.q && want.has(x.q.id) && !want.has(x.id)).map(x => ({ id: x.id, q: x.q.id, n: x.n, at: x.at }));
+    }
+    return json(out);
+  }
+  if (req.method === 'GET' && path === '/api/chat/unsub') {
+    const e = (url.searchParams.get('e') || '').toLowerCase().slice(0, 120);
+    const okk = validEmail(e) && same(await unsubSig(env, e), url.searchParams.get('s') || '');
+    if (okk) await env.ORDERS.put('ch:unsub:' + e, '1');
+    return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pipe Ref</title><body style="font-family:Arial,sans-serif;max-width:520px;margin:60px auto;padding:0 16px;line-height:1.5"><h2>Pipe Ref reply alerts</h2><p>${okk ? 'Done. You will not get any more reply alerts. To switch them back on, tick the email option when you next post.' : 'This link is not valid.'}</p><p><a href="https://piperef.net/discussions.html">Back to Discussions</a></p></body>`, { status: okk ? 200 : 400, headers: { 'content-type': 'text/html; charset=utf-8' } });
   }
   let m = path.match(/^\/api\/chat\/([a-z]{2,12})$/);
   if (m && !FM_TOPICS[m[1]]) return json({ error: 'No such room.' }, 404);
   // messages since ?after=<id> (edge-cached 4 s so many readers cost few KV reads)
   if (req.method === 'GET' && m) {
-    const after = parseInt(url.searchParams.get('after'), 10) || 0, ck = new Request(`${SHOP}/__chat/${m[1]}/${await env.ORDERS.get('ch:v:' + m[1]) || 0}`), c = caches.default;
-    let r = await c.match(ck), list;
-    if (r) list = await r.json(); else { list = (await chGet(env, m[1])).filter(x => !x.del).map(chPub); ctx.waitUntil(c.put(ck, new Response(JSON.stringify(list), { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=4' } }))); }
+    const after = parseInt(url.searchParams.get('after'), 10) || 0, list = await chList(env, ctx, m[1]);
     return json({ items: after ? list.filter(x => x.id > after) : list.slice(-150), last: list.length ? list[list.length - 1].id : 0 });
   }
   if (req.method === 'POST' && m) {
@@ -298,10 +338,13 @@ async function forumRoutes(req, env, ctx, path, url) {
     const bad = await fmGuard(req, env, b, 'chat'); if (bad) return json({ error: bad }, 400);
     const list = await chGet(env, m[1]), last = list[list.length - 1];
     const q = parseInt(b.reply, 10) ? list.find(x => x.id === parseInt(b.reply, 10) && !x.del) : null;
-    const msg = { id: (last ? last.id : 0) + 1, n: name, r: role, b: body, at: Date.now(), q: q ? { id: q.id, n: q.n, b: q.b.slice(0, 120) } : null, ip: (req.headers.get('CF-Connecting-IP') || '').slice(0, 45) };
+    const em = clean(b.email, 120).toLowerCase(), e = b.notify && validEmail(em) ? em : '';
+    if (e) await env.ORDERS.delete('ch:unsub:' + e);       // asking for alerts again switches them back on
+    const msg = { id: (last ? last.id : 0) + 1, n: name, r: role, b: body, at: Date.now(), q: q ? { id: q.id, n: q.n, b: q.b.slice(0, 120) } : null, ip: (req.headers.get('CF-Connecting-IP') || '').slice(0, 45), e };
     list.push(msg);
     await env.ORDERS.put('ch:' + m[1], JSON.stringify(list.slice(-CH_MAX)));
     await env.ORDERS.put('ch:v:' + m[1], String(msg.id));
+    if (q && q.e) ctx.waitUntil(replyMail(env, m[1], msg, q));
     return json({ ok: true, item: chPub(msg) });
   }
   // shared stories (lessons learned): approved before they appear
