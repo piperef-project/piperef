@@ -1,6 +1,6 @@
 /* Pipe Ref books: live catalog from shop.piperef.net, free preview (pdf.js), Razorpay checkout, download and resend. */
 const P=document.getElementById('p-book');
-const V='20261130b';
+const V='20261130c';
 const SHOP='https://shop.piperef.net/api/book';
 if(!document.getElementById('bk-css')){const st=document.createElement('style');st.id='bk-css';st.textContent=`
 #p-book .bk{display:grid;gap:30px;margin-bottom:30px}
