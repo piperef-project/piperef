@@ -1275,3 +1275,4 @@ body[data-page^="gd_"] .top-ctrls>.tc,body[data-page="guides"] .top-ctrls>.tc{di
 .chat-toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,30px);opacity:0;z-index:90;display:grid;gap:2px;background:#0B1F4D;color:#fff;text-decoration:none;border-radius:14px;padding:12px 18px;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:.3s;text-align:center}
 .chat-toast.on{opacity:1;transform:translate(-50%,0)}.chat-toast b{font-size:15px}.chat-toast span{font-size:13px;opacity:.85;text-decoration:underline}
 @media(prefers-reduced-motion:reduce){.chat-toast{transition:none}}
+.foot-badge{display:block;margin-top:14px;width:max-content;line-height:0}.foot-badge img{display:block;max-width:100%;height:auto}
