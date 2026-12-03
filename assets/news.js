@@ -1,6 +1,7 @@
 /* What's new: a small card shown once per release, bottom right. Newest first; bump nothing else, the first id is the release. */
 (function(){
 const NEWS=[
+{id:'2026-12-03n',date:'3 Dec 2026',tag:'New',title:'Industry news, updated daily',text:'Oil and gas, power, renewables and water treatment headlines: new projects, tenders, EPC awards and technology, filtered by topic and region.',href:'industry-news.html'},
 {id:'2026-12-03o',date:'3 Dec 2026',tag:'New',title:'Offshore piping section',text:'Materials, topsides layout, supports and loads, compact flanges and hubs, offshore systems and interview Q&A, plus erosional velocity and offshore support load calculators.',href:'offshore-piping.html'},
 {id:'2026-11-30a',date:'30 Nov 2026',tag:'New',title:'Four new calculators',text:'Line sizing and pressure drop, NPSH available, flange bolt torque, and insulation heat loss and weight.',href:'line-sizing-pressure-drop.html'},
 {id:'2026-11-28d',date:'28 Nov 2026',tag:'New',title:'Discussions are now topic chat rooms',text:'Chat with other engineers about layout, S3D, stress, materials, site work and careers. Messages appear straight away.',href:'discussions.html'},
