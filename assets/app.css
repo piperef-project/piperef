@@ -1276,3 +1276,4 @@ body[data-page^="gd_"] .top-ctrls>.tc,body[data-page="guides"] .top-ctrls>.tc{di
 .chat-toast.on{opacity:1;transform:translate(-50%,0)}.chat-toast b{font-size:15px}.chat-toast span{font-size:13px;opacity:.85;text-decoration:underline}
 @media(prefers-reduced-motion:reduce){.chat-toast{transition:none}}
 .foot-badge{display:block;margin-top:14px;width:max-content;line-height:0}.foot-badge img{display:block;max-width:100%;height:auto}
+.foot-social{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}.foot-social a{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 12px;border:1px solid var(--rule-strong);border-radius:9px;color:var(--ink)!important;text-decoration:none!important;font-size:13.5px;font-weight:600}.foot-social a:hover{border-color:var(--accent)}.foot-social svg{width:17px;height:17px;fill:currentColor}
