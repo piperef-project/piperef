@@ -2,7 +2,7 @@
    and (optionally) have Claude write the answer from those pages only, through Pipe Ref's /api/spec worker.
    PDF reading by pdf.js (Apache-2.0). The PDF itself never leaves the browser; in "Search only" nothing does. */
 const P=document.getElementById('p-spec');
-const V='20261130c';
+const V='20261203a';
 const API='https://spec.piperef.net/api/spec';
 const AI_ON=false; // AI answers come back later as a Pro feature
 if(!document.getElementById('sp-css')){const st=document.createElement('style');st.id='sp-css';st.textContent=`
