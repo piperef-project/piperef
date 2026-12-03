@@ -284,7 +284,146 @@ function ins(P){
  render();
 }
 
-const MAP={lsz,npsh,bt,ins};
+/* ---------- 5. Erosional velocity, API RP 14E ---------- */
+function ero(P){
+ const S=Object.assign({mode:'op',p:'40',t:'60',sl:'0.85',sg:'0.65',glr:'150',z:'0.9',rho:'60',vm:'',cs:'100',c:'100',ql:'3000',nps:'8',sch:'80'},ld('ero',{}));
+ if(!SIZES.includes(S.nps))S.nps='6';if(!PIPEMAP[S.nps][2][S.sch])S.sch=defSch(S.nps);
+ const CS=[['100','100: continuous, solids-free'],['125','125: intermittent, solids-free'],['150','150: corrosion controlled (inhibitor or CRA)'],['200','200: corrosion controlled, upper value'],['c','Other C']];
+ P.insertAdjacentHTML('beforeend',head('Erosional velocity calculator (API RP 14E)','Erosional velocity V<sub>e</sub> = C/√ρ<sub>m</sub> for two-phase and liquid lines on offshore platforms. Calculates the gas–liquid mixture density from operating data, the actual mixture velocity in your pipe and the minimum flow area.')+`
+<div class="eg-g"><div class="eg-card"><h2>Line data</h2><p class="sub">Solids-free fluid. With sand, use a sand erosion model instead.</p>
+<div class="eg-seg" role="group" aria-label="Input method" style="margin-bottom:12px"><button type="button" data-mode="op" aria-pressed="${S.mode==='op'}">From operating data</button><button type="button" data-mode="rho" aria-pressed="${S.mode==='rho'}">Mixture density known</button></div>
+<div class="eg-f">
+ <div class="eg-h w2" data-op>Operating conditions</div>
+ <label data-op>Operating pressure (barg)<input data-k="p" type="number" inputmode="decimal" step="any" value="${esc(S.p)}"></label>
+ <label data-op>Operating temperature (°C)<input data-k="t" type="number" inputmode="decimal" step="any" value="${esc(S.t)}"></label>
+ <label data-op>Liquid specific gravity <small>water = 1</small><input data-k="sl" type="number" inputmode="decimal" step="any" value="${esc(S.sl)}"></label>
+ <label data-op>Gas specific gravity <small>air = 1</small><input data-k="sg" type="number" inputmode="decimal" step="any" value="${esc(S.sg)}"></label>
+ <label data-op>Gas/liquid ratio (Sm³/Sm³)<input data-k="glr" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.glr)}"></label>
+ <label data-op>Gas compressibility Z<input data-k="z" type="number" inputmode="decimal" step="any" value="${esc(S.z)}"></label>
+ <label data-op>Liquid rate (Sm³/day) <small>oil + water at standard conditions</small><input data-k="ql" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.ql)}"></label>
+ <label data-op>Pipe size (NPS)<select data-k="nps">${optSizes(S.nps)}</select></label>
+ <label class="w2" data-op>Schedule<select data-k="sch" id="eoSch">${optSch(S.nps,S.sch)}</select></label>
+ <label data-rho>Mixture density (kg/m³) <small>at flowing conditions</small><input data-k="rho" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.rho)}"></label>
+ <label data-rho>Actual mixture velocity (m/s) <small>optional</small><input data-k="vm" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.vm)}"></label>
+ <div class="eg-h w2">Empirical constant</div>
+ <label class="w2">C factor<select data-k="cs">${CS.map(([v,l])=>`<option value="${v}"${S.cs===v?' selected':''}>${l}</option>`).join('')}</select></label>
+ <label id="eoC"${S.cs==='c'?'':' hidden'}>C (US units)<input data-k="c" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.c)}"></label>
+</div></div><div class="eg-card" id="egOut"></div></div>
+<div class="eg-card eg-how"><h3>How it is calculated</h3>
+<ul><li>Erosional velocity, API RP 14E: <code>V<sub>e</sub> = C / √ρ<sub>m</sub></code> with V<sub>e</sub> in ft/s and ρ<sub>m</sub> in lb/ft³. In SI units this is <code>V<sub>e</sub> ≈ 1.22·C / √ρ<sub>m</sub></code> with m/s and kg/m³.</li>
+<li>Mixture density: <code>ρ<sub>m</sub> = (12409·S<sub>l</sub>·P + 2.7·R·S<sub>g</sub>·P) / (198.7·P + R·T·Z)</code> with P in psia, T in °R and R the gas/liquid ratio in ft³/bbl (1 Sm³/Sm³ = 5.615 ft³/bbl).</li>
+<li>Minimum flow area per 1,000 barrels of liquid a day: <code>A = (9.35 + Z·R·T / (21.25·P)) / V<sub>e</sub></code> in in². The same flow divided by the pipe's area gives the actual mixture velocity.</li></ul>
+<p>C = 100 (continuous) and 125 (intermittent) are the API values for solids-free fluid. Where corrosion is controlled by inhibition or corrosion-resistant alloys, 150 to 200 is commonly used for continuous service. With sand, API RP 14E calls for lower values and most operators use a sand erosion model such as DNV-RP-O501. The equation is empirical and usually conservative for clean service; your company's line sizing criteria take precedence.</p></div>`);
+ const out=P.querySelector('#egOut');
+ const C=()=>S.cs==='c'?num(S.c):+S.cs;
+ function calc(){const c=C();if(!(c>0))return null;
+  if(S.mode==='rho'){const rho=num(S.rho);if(!(rho>0))return null;const ve=c*0.3048/Math.sqrt(rho/16.0185);const vm=num(S.vm);return {mode:'rho',rho,ve,vm:vm>0?vm:null,c};}
+  const p=num(S.p),t=num(S.t),sl=num(S.sl),sg=num(S.sg),glr=num(S.glr),z=num(S.z),ql=num(S.ql);
+  if(p==null||t==null||!(sl>0)||sg==null||glr==null||!(z>0))return null;
+  const Pp=(p+1.01325)*14.5038,TR=(t+273.15)*1.8,R=glr*5.6146;if(!(Pp>0)||!(TR>0))return null;
+  const rl=(12409*sl*Pp+2.7*R*sg*Pp)/(198.7*Pp+R*TR*z),rho=rl*16.0185;
+  const vef=c/Math.sqrt(rl),ve=vef*0.3048;
+  const k=9.35+z*R*TR/(21.25*Pp);                      // in²·ft/s per 1000 bpd
+  const bpd=(ql>0?ql:0)*6.2898,Amin=k*bpd/1000/vef;     // in²
+  const dmin=Math.sqrt(4*Amin/Math.PI)*25.4;
+  const D=odMm(S.nps),wt=PIPEMAP[S.nps][2][S.sch],d=D-2*wt*25.4;
+  const Ap=Math.PI*Math.pow(d/25.4,2)/4;                 // in²
+  const vm=bpd>0?k*bpd/1000/Ap*0.3048:null;
+  const gasFrac=1-9.35/k;
+  return {mode:'op',rho,ve,vm,c,Amin,dmin,d,Pp,TR,R,gasFrac,bpd};}
+ function render(){
+  P.querySelectorAll('[data-op]').forEach(e=>e.hidden=S.mode!=='op');P.querySelectorAll('[data-rho]').forEach(e=>e.hidden=S.mode!=='rho');
+  P.querySelector('#eoC').hidden=S.cs!=='c';
+  const r=calc();if(!r){out.innerHTML='<h2>Result</h2><p class="eg-msg info">Fill in all the line data with positive values.</p>';return;}
+  const ratio=r.vm!=null?r.vm/r.ve:null,bad=ratio!=null&&ratio>1;
+  let h=`<h2>Result</h2><div class="eg-res${ratio==null?'':bad?' bad':' ok'}"><span>Erosional velocity, C = ${f(r.c,0)}</span><b>${f(r.ve)} m/s</b><i>${f(r.ve/0.3048,1)} ft/s</i></div><table class="eg-t"><tbody>
+  <tr><td>Mixture density at flowing conditions</td><td class="n">${f(r.rho,1)} kg/m³</td></tr>`;
+  if(r.mode==='op')h+=`<tr><td>Gas share of the flowing volume</td><td class="n">${f(r.gasFrac*100,1)}%</td></tr>
+  <tr><td>Actual mixture velocity<small>NPS ${esc(S.nps)} Sch ${esc(S.sch)}, ID ${f(r.d,1)} mm</small></td><td class="n">${r.vm!=null?f(r.vm)+' m/s':'–'}</td></tr>
+  <tr><td>Velocity as % of erosional</td><td class="n">${ratio!=null?f(ratio*100,0)+'%':'–'}</td></tr>
+  <tr><td>Minimum flow area<small>for ${f(num(S.ql)||0,0)} Sm³/d liquid</small></td><td class="n">${r.bpd>0?f(r.Amin*645.16,0)+' mm²':'–'}</td></tr>
+  <tr><td>Minimum inside diameter</td><td class="n">${r.bpd>0?f(r.dmin,1)+' mm':'–'}</td></tr>`;
+  else h+=`<tr><td>Actual velocity as % of erosional</td><td class="n">${ratio!=null?f(ratio*100,0)+'%':'–'}</td></tr>`;
+  h+='</tbody></table>';
+  if(r.mode==='op'&&r.bpd>0){const i=SIZES.indexOf(S.nps),near=SIZES.slice(Math.max(0,i-1),i+3);
+   h+=`<h3 style="font-size:15px;margin:16px 0 6px">Neighbouring sizes, same flow</h3><table class="eg-t"><thead><tr><th>Size</th><th class="n">Mixture velocity</th><th class="n">% of V<sub>e</sub></th></tr></thead><tbody>${near.map(n=>{const s=PIPEMAP[n][2][S.sch]!=null?S.sch:defSch(n),D=odMm(n),d=D-2*PIPEMAP[n][2][s]*25.4,Ap=Math.PI*Math.pow(d/25.4,2)/4,k=9.35+(+S.z)*r.R*r.TR/(21.25*r.Pp),v=k*r.bpd/1000/Ap*0.3048;return `<tr class="${n===S.nps?'pick':''}${v>r.ve?' no':''}"><td>NPS ${esc(n)} <small>Sch ${esc(s)}</small></td><td class="n">${f(v)} m/s</td><td class="n">${f(v/r.ve*100,0)}%</td></tr>`;}).join('')}</tbody></table>`;}
+  if(bad)h+=`<p class="eg-msg bad">The mixture velocity is above the erosional velocity. Use a larger line, or justify a higher C with corrosion control and a sand-free basis.</p>`;
+  if(r.mode==='op'&&r.vm!=null&&r.vm<3&&r.gasFrac>0.3)h+=`<p class="eg-msg warn">Low mixture velocity in a gassy two-phase line can lead to slugging. Many guides aim for at least about 3 m/s (10 ft/s) in two-phase lines.</p>`;
+  out.innerHTML=h+copyBtn;}
+ bind(P,S,'ero',render,k=>{if(k==='nps'){if(PIPEMAP[S.nps][2][S.sch]==null)S.sch=defSch(S.nps);P.querySelector('#eoSch').innerHTML=optSch(S.nps,S.sch);sv('ero',S);}return false;});
+ P.addEventListener('click',e=>{const m=e.target.closest('[data-mode]');if(m){S.mode=m.dataset.mode;sv('ero',S);P.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b===m));render();return;}
+  const b=e.target.closest('[data-copy]');if(!b)return;const r=calc();if(!r)return;
+  doCopy(b,[`Erosional velocity (API RP 14E), C = ${r.c}: ${f(r.ve)} m/s (${f(r.ve/0.3048,1)} ft/s)`,`Mixture density ${f(r.rho,1)} kg/m³`+(r.mode==='op'?` from ${S.p} barg, ${S.t} °C, SGl ${S.sl}, SGg ${S.sg}, GLR ${S.glr} Sm³/Sm³, Z ${S.z}`:''),
+   r.vm!=null?`Mixture velocity ${f(r.vm)} m/s = ${f(r.vm/r.ve*100,0)}% of Ve`+(r.mode==='op'?` in NPS ${S.nps} Sch ${S.sch}; minimum ID ${f(r.dmin,1)} mm for ${S.ql} Sm³/d`:''):''].filter(Boolean).join('\n'));});
+ render();
+}
+
+/* ---------- 6. Offshore support loads: accelerations, heel, wind, blast drag ---------- */
+function mot(P){
+ const S=Object.assign({nps:'8',sch:'40',mat:'cs',dens:'7850',crho:'800',ins:'0',odx:'',L:'6',ax:'0.2',ay:'0.4',az:'0.3',heel:'0',wv:'0',cdw:'1.0',q:'0',cdb:'1.2',daf:'2'},ld('mot',{}));
+ if(!SIZES.includes(S.nps))S.nps='8';if(!PIPEMAP[S.nps][2][S.sch])S.sch=defSch(S.nps);
+ const MAT={cs:['Carbon steel',7850],dss:['Duplex / super duplex',7800],ss:['Austenitic stainless',8000],cuni:['90/10 copper-nickel',8940],ti:['Titanium Gr 2',4510],c:['Other']};
+ P.insertAdjacentHTML('beforeend',head('Offshore pipe support load calculator: motions, wind and blast','Loads on one support of an offshore line from weight, vessel accelerations, static heel, wind and explosion drag, using the pipe material\'s real density. For first sizing of supports and a check against stress analysis results.')+`
+<div class="eg-g"><div class="eg-card"><h2>Pipe and support</h2><p class="sub">Axes are the vessel's: X fore–aft, Y side to side, Z vertical.</p><div class="eg-f">
+ <label>Pipe size (NPS)<select data-k="nps">${optSizes(S.nps)}</select></label>
+ <label>Schedule<select data-k="sch" id="moSch">${optSch(S.nps,S.sch)}</select></label>
+ <label>Pipe material<select data-k="mat">${Object.entries(MAT).map(([k,v])=>`<option value="${k}"${S.mat===k?' selected':''}>${v[0]}</option>`).join('')}</select></label>
+ <label>Material density (kg/m³)<input data-k="dens" id="moDn" type="number" inputmode="decimal" step="any" value="${esc(S.dens)}"></label>
+ <label>Contents density (kg/m³) <small>water 1025 for seawater or test</small><input data-k="crho" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.crho)}"></label>
+ <label>Insulation, cladding, PFP (kg/m)<input data-k="ins" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.ins)}"></label>
+ <label>Outside diameter incl. insulation (mm) <small>blank = bare pipe</small><input data-k="odx" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.odx)}"></label>
+ <label>Length carried by this support (m) <small>half of each adjacent span</small><input data-k="L" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.L)}"></label>
+ <div class="eg-h w2">Accelerations from the motion report (g)</div>
+ <label>X, fore–aft (surge, pitch)<input data-k="ax" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.ax)}"></label>
+ <label>Y, side (sway, roll)<input data-k="ay" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.ay)}"></label>
+ <label>Z, vertical (heave) <small>dynamic part, on top of 1 g</small><input data-k="az" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.az)}"></label>
+ <label>Static heel (°)<input data-k="heel" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.heel)}"></label>
+ <div class="eg-h w2">Wind and explosion drag, across the pipe</div>
+ <label>Wind speed (m/s) <small>0 if sheltered</small><input data-k="wv" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.wv)}"></label>
+ <label>Wind drag coefficient<input data-k="cdw" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.cdw)}"></label>
+ <label>Blast drag pressure (barg) <small>from the explosion study</small><input data-k="q" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.q)}"></label>
+ <label>Blast drag coefficient <small>≈ 1.2 for a cylinder</small><input data-k="cdb" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.cdb)}"></label>
+ <label>Dynamic amplification factor <small>up to 2 for a sudden load</small><input data-k="daf" type="number" inputmode="decimal" step="any" min="0" value="${esc(S.daf)}"></label>
+</div></div><div class="eg-card" id="egOut"></div></div>
+<div class="eg-card eg-how"><h3>How it is calculated</h3>
+<ul><li>Mass per metre m = steel <code>π/4·(D²−d²)·ρ<sub>s</sub></code> + contents <code>π/4·d²·ρ<sub>c</sub></code> + insulation. Mass carried M = m × length.</li>
+<li>Vertical, down: <code>M·g·(cos θ + a<sub>z</sub>)</code>; vertical, least: <code>M·g·(cos θ − a<sub>z</sub>)</code>, negative means uplift. Side: <code>M·g·(sin θ + a<sub>y</sub>)</code>, with θ the static heel. Fore–aft: <code>M·g·a<sub>x</sub></code>.</li>
+<li>Wind: <code>½·ρ<sub>air</sub>·v²·C<sub>d</sub>·D<sub>o</sub>·L</code>, with ρ<sub>air</sub> = 1.225 kg/m³.</li>
+<li>Blast drag: <code>q·C<sub>d</sub>·D<sub>o</sub>·L·DAF</code>. Drag governs objects smaller than about 0.3 m; larger ones are designed for the overpressure.</li></ul>
+<p>This is a tributary-length estimate for one support: it ignores pipe stiffness, friction, thermal and hull-deflection loads, which a stress analysis adds. Motions act together, so they are reported as one case; wind and blast are separate cases combined as the project's load philosophy says. Blast is an accidental load.</p></div>`);
+ const out=P.querySelector('#egOut');
+ function calc(){const D=odMm(S.nps),wt=PIPEMAP[S.nps]&&PIPEMAP[S.nps][2][S.sch];if(!D||wt==null)return null;
+  const t=wt*25.4,d=D-2*t,rs=num(S.dens),rc=num(S.crho)??0,ins=num(S.ins)??0,L=num(S.L);if(!(rs>0)||!(L>0))return null;
+  const ms=Math.PI/4*(D*D-d*d)/1e6*rs,mc=Math.PI/4*d*d/1e6*rc,m=ms+mc+ins,M=m*L;
+  const th=(num(S.heel)??0)*Math.PI/180,ax=num(S.ax)??0,ay=num(S.ay)??0,az=num(S.az)??0;
+  const W=M*G/1000,Fz=W*(Math.cos(th)+az),Fzmin=W*(Math.cos(th)-az),Fy=W*(Math.sin(th)+ay),Fx=W*ax;
+  const Do=(num(S.odx)>0?num(S.odx):D)/1000,wv=num(S.wv)??0,Fw=0.5*1.225*wv*wv*(num(S.cdw)??1)*Do*L/1000;
+  const Fb=(num(S.q)??0)*1e5*(num(S.cdb)??1.2)*Do*L*(num(S.daf)??1)/1000;
+  return {D,d,ms,mc,ins,m,M,W,Fz,Fzmin,Fy,Fx,Fh:Math.hypot(Fx,Fy),Do,Fw,Fb};}
+ function render(){const r=calc();if(!r){out.innerHTML='<h2>Result</h2><p class="eg-msg info">Enter the material density and a length above zero.</p>';return;}
+  out.innerHTML=`<h2>Result</h2>
+  <div class="eg-res"><span>Vertical load, down, with motions</span><b>${f(r.Fz)} kN</b><i>weight alone ${f(r.W)} kN</i></div>
+  <table class="eg-t"><tbody>
+  <tr><td>Mass per metre<small>pipe ${f(r.ms,1)} + contents ${f(r.mc,1)} + insulation ${f(r.ins,1)} kg/m</small></td><td class="n">${f(r.m,1)} kg/m</td></tr>
+  <tr><td>Mass on this support</td><td class="n">${f(r.M,0)} kg</td></tr>
+  <tr><td>Vertical, least<small>${r.Fzmin<0?'uplift: the support must hold the pipe down':'stays in compression'}</small></td><td class="n">${f(r.Fzmin)} kN</td></tr>
+  <tr><td>Side, Y<small>roll, sway and heel</small></td><td class="n">${f(r.Fy)} kN</td></tr>
+  <tr><td>Fore–aft, X<small>pitch and surge; usually taken by a line stop</small></td><td class="n">${f(r.Fx)} kN</td></tr>
+  <tr><td>Horizontal resultant of motions</td><td class="n">${f(r.Fh)} kN</td></tr>
+  <tr><td>Wind across the pipe<small>D<sub>o</sub> ${f(r.Do*1000,0)} mm</small></td><td class="n">${f(r.Fw)} kN</td></tr>
+  <tr><td>Blast drag across the pipe<small>accidental load, with DAF</small></td><td class="n">${f(r.Fb)} kN</td></tr></tbody></table>
+  ${r.Fzmin<0?'<p class="eg-msg warn">The vertical acceleration lifts the pipe off a simple resting support. Use a hold-down (U-bolt, clamp or guide with a top stop).</p>':''}
+  ${r.Do>0.3&&(num(S.q)>0)?'<p class="eg-msg warn">Above about 0.3 m diameter, overpressure loads become significant as well as drag. Check with the safety team which load to apply.</p>':''}${copyBtn}`;}
+ bind(P,S,'mot',render,k=>{
+  if(k==='nps'){if(PIPEMAP[S.nps][2][S.sch]==null)S.sch=defSch(S.nps);P.querySelector('#moSch').innerHTML=optSch(S.nps,S.sch);}
+  if(k==='mat'&&S.mat!=='c'){S.dens=String(MAT[S.mat][1]);P.querySelector('#moDn').value=S.dens;}
+  sv('mot',S);return false;});
+ P.addEventListener('click',e=>{const b=e.target.closest('[data-copy]');if(!b)return;const r=calc();if(!r)return;
+  doCopy(b,[`Offshore support load, NPS ${S.nps} Sch ${S.sch} ${MAT[S.mat][0]}, contents ${S.crho} kg/m³, insulation ${S.ins} kg/m, ${S.L} m carried`,`Mass ${f(r.m,1)} kg/m, ${f(r.M,0)} kg; weight ${f(r.W)} kN`,`Accelerations ax ${S.ax} g, ay ${S.ay} g, az ${S.az} g, heel ${S.heel}°: Fz down ${f(r.Fz)} kN, Fz least ${f(r.Fzmin)} kN, Fy ${f(r.Fy)} kN, Fx ${f(r.Fx)} kN`,`Wind ${f(r.Fw)} kN; blast drag ${f(r.Fb)} kN (q ${S.q} bar, Cd ${S.cdb}, DAF ${S.daf})`].join('\n'));});
+ render();
+}
+
+const MAP={lsz,npsh,bt,ins,ero,mot};
 const done={};
 window.renderENG=k=>{if(done[k]||!MAP[k])return;const P=document.getElementById('p-'+k);if(!P)return;done[k]=1;MAP[k](P);};
 if(typeof TAB!=='undefined')window.renderENG(TAB);
