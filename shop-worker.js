@@ -471,7 +471,6 @@ const NEWS_FEEDS = [
   { n: 'ETEnergyWorld', u: 'https://energy.economictimes.indiatimes.com/rss/power', r: 'in', tp: 'pw' },
   { n: 'ETEnergyWorld', u: 'https://energy.economictimes.indiatimes.com/rss/renewable', r: 'in', tp: 'pw' },
   { n: 'pv magazine India', u: 'https://www.pv-magazine-india.com/feed/', r: 'in', tp: 'pw' },
-  { n: 'Saudi Gulf Projects', u: 'https://www.saudigulfprojects.com/feed/', r: 'me', tp: '' },
   { n: 'Offshore Energy', u: 'https://www.offshore-energy.biz/feed/', r: '', tp: 'og' },
   { n: 'offshoreWIND.biz', u: 'https://www.offshorewind.biz/feed/', r: '', tp: 'pw' },
   { n: 'Offshore Technology', u: 'https://www.offshore-technology.com/feed/', r: '', tp: 'og' },
@@ -480,7 +479,10 @@ const NEWS_FEEDS = [
   { n: 'Smart Water Magazine', u: 'https://smartwatermagazine.com/rss.xml', r: '', tp: 'wt' },
   { n: 'Rigzone', u: 'https://www.rigzone.com/news/rss/rigzone_latest.aspx', r: '', tp: 'og' },
   { n: 'pv magazine', u: 'https://www.pv-magazine.com/feed/', r: '', tp: 'pw' },
-  { n: 'New Energy World', u: 'https://knowledge.energyinst.org/new-energy-world/xml2', r: '', tp: 'pw' },
+  { n: 'Projects · Middle East', u: 'https://news.google.com/rss/search?q=%28EPC%20OR%20contract%20OR%20tender%20OR%20awarded%20OR%20FID%29%20%28oil%20OR%20gas%20OR%20LNG%20OR%20refinery%20OR%20petrochemical%20OR%20power%20OR%20desalination%29%20%28Saudi%20OR%20UAE%20OR%20Qatar%20OR%20Oman%20OR%20Kuwait%20OR%20Bahrain%29%20when%3A7d&hl=en-IN&gl=IN&ceid=IN:en', r: 'me', tp: '', gn: 1 },
+  { n: 'Projects · India', u: 'https://news.google.com/rss/search?q=%28tender%20OR%20bids%20OR%20%22EPC%20contract%22%20OR%20awarded%20OR%20LoA%29%20%28refinery%20OR%20pipeline%20OR%20%22power%20plant%22%20OR%20solar%20OR%20%22wind%22%20OR%20%22green%20hydrogen%22%20OR%20wastewater%20OR%20desalination%29%20India%20when%3A7d&hl=en-IN&gl=IN&ceid=IN:en', r: 'in', tp: '', gn: 1 },
+  { n: 'Projects · Water', u: 'https://news.google.com/rss/search?q=%28%22desalination%20plant%22%20OR%20%22wastewater%20treatment%20plant%22%20OR%20%22water%20treatment%20plant%22%20OR%20%22sewage%20treatment%20plant%22%29%20%28contract%20OR%20tender%20OR%20awarded%20OR%20construction%29%20when%3A7d&hl=en-IN&gl=IN&ceid=IN:en', r: '', tp: 'wt', gn: 1 },
+  { n: 'Projects · Europe', u: 'https://news.google.com/rss/search?q=%28%22North%20Sea%22%20OR%20%22offshore%20wind%22%20OR%20hydrogen%20OR%20LNG%29%20%28contract%20OR%20FID%20OR%20awarded%20OR%20tender%29%20Europe%20when%3A7d&hl=en-GB&gl=GB&ceid=GB:en', r: 'eu', tp: '', gn: 1 },
 ];
 const NEWS_TOPICS = { og: 'Oil & gas', pw: 'Power & renewables', wt: 'Water', td: 'Tenders & awards' };
 const NEWS_REGIONS = { in: 'India', me: 'Middle East', eu: 'Europe & UK', gl: 'Global' };
@@ -512,7 +514,9 @@ function parseFeed(xml) {
     if (!u) { const g = nwText(nwTag(it, /<guid[^>]*>([\s\S]*?)<\/guid>/i)); if (/^https?:/.test(g)) u = g; }
     const ds = nwText(nwTag(it, /<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) || nwTag(it, /<published[^>]*>([\s\S]*?)<\/published>/i) || nwTag(it, /<updated[^>]*>([\s\S]*?)<\/updated>/i) || nwTag(it, /<dc:date[^>]*>([\s\S]*?)<\/dc:date>/i));
     const desc = nwText(nwTag(it, /<description[^>]*>([\s\S]*?)<\/description>/i) || nwTag(it, /<summary[^>]*>([\s\S]*?)<\/summary>/i)).slice(0, 300);
-    out.push({ t: clean(t, 220), u: safeUrl(decodeEnt(u.trim())), d: Date.parse(ds) || 0, x: desc });
+    const src = nwText(nwTag(it, /<source[^>]*>([\s\S]*?)<\/source>/i));
+    let tt = t; if (src && tt.endsWith(' - ' + src)) tt = tt.slice(0, -(src.length + 3));
+    out.push({ t: clean(tt, 220), u: safeUrl(decodeEnt(u.trim())), d: Date.parse(ds) || 0, x: desc, src: clean(src, 60) });
   }
   return out;
 }
@@ -521,10 +525,10 @@ function classify(it, f) {
   for (const k of ['og', 'pw', 'wt']) if (NW_TOPIC[k].test(s)) tp.push(k);
   if (!tp.length && f.tp) tp.push(f.tp);
   if (NW_TOPIC.td.test(it.t)) tp.push('td');
-  let r = '';
-  for (const [k, re] of NW_REGION) if (re.test(it.t)) { r = k; break; }
-  if (!r) for (const [k, re] of NW_REGION) if (re.test(it.x)) { r = k; break; }
-  if (!r) r = f.r || 'gl';
+  // Gulf and European project news often names Indian contractors, so a Gulf or European match wins over India unless the feed itself is regional.
+  const hits = txt => NW_REGION.filter(([, re]) => re.test(txt)).map(([k]) => k);
+  let m = hits(it.t); if (!m.length) m = hits(it.x);
+  let r = !m.length ? (f.r || 'gl') : m.includes(f.r) ? f.r : ['me', 'eu', 'in'].find(k => m.includes(k));
   return { tp, r };
 }
 const nid = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(s)))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
@@ -541,7 +545,7 @@ async function runNews(env, all) {
     const f = feeds[i], fs = st.feeds[f.u] = { n: f.n, at: Date.now() };
     try {
       const r = await fetch(f.u, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; PipeRefNews/1.0; +https://piperef.net/industry-news.html)', accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5' }, cf: { cacheTtl: 900 } });
-      if (!r.ok) { fs.err = `HTTP ${r.status}`; return; }
+      if (!r.ok) { fs.err = r.status === 429 ? 'HTTP 429: the site is limiting requests; it will be retried automatically' : r.status === 403 ? 'HTTP 403: the site blocks automatic readers; replace or remove this feed' : `HTTP ${r.status}`; return; }
       const xml = (await r.text()).slice(0, 1.5e6), list = parseFeed(xml);
       if (!list.length) { fs.err = 'No items found (not an RSS/Atom feed?)'; return; }
       let n = 0;
@@ -549,7 +553,7 @@ async function runNews(env, all) {
         if (!it.t || !it.u || NW_SKIP.test(it.t)) continue;
         const { tp, r: rg } = classify(it, f);
         if (!tp.length) continue;
-        got.push({ t: it.t, u: it.u, s: clean(f.n, 60), d: it.d && it.d < Date.now() + 864e5 ? it.d : Date.now(), tp, r: rg }); n++;
+        got.push({ t: it.t, u: it.u, s: it.src || clean(f.n, 60), d: it.d && it.d < Date.now() + 864e5 ? it.d : Date.now(), tp, r: rg }); n++;
       }
       fs.n = n; fs.ok = 1;
     } catch (e) { fs.err = String(e.message || e).slice(0, 100); }
