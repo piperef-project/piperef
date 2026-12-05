@@ -1,6 +1,7 @@
 /* What's new: a small card shown once per release, bottom right. Newest first; bump nothing else, the first id is the release. */
 (function(){
 const NEWS=[
+{id:'2026-12-05s',date:'5 Dec 2026',tag:'New',title:'Secondary steel supports in 3D',text:'Cantilevers, knee braces, wall and vessel brackets, T- and L-posts, sleepers, goal posts, box frames, trapezes and intermediate rack beams, with members, design checks and when to use each.',href:'secondary-steel-supports.html'},
 {id:'2026-12-05d',date:'5 Dec 2026',tag:'New',title:'Sample piping project: Unit 100',text:'A complete fictional crude charge and preheat area: interactive P&ID, line list, equipment and piping classes, with the reason behind every design choice.',href:'sample-project.html'},
 {id:'2026-12-03n',date:'3 Dec 2026',tag:'New',title:'Industry news, updated daily',text:'Oil and gas, power, renewables and water treatment headlines: new projects, tenders, EPC awards and technology, filtered by topic and region.',href:'industry-news.html'},
 {id:'2026-12-03o',date:'3 Dec 2026',tag:'New',title:'Offshore piping section',text:'Materials, topsides layout, supports and loads, compact flanges and hubs, offshore systems and interview Q&A, plus erosional velocity and offshore support load calculators.',href:'offshore-piping.html'},
