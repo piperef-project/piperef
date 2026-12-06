@@ -49,6 +49,13 @@ button{font:600 13px var(--sans);border-radius:7px;border:1px solid var(--line);
 button:hover{border-color:#9aa6b1}
 .fs-btn{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:6px 12px}.fs-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 :fullscreen body{overflow:auto;background:var(--bg,#f4f6f9)}:fullscreen .viewer{height:calc(100vh - 230px)!important;max-height:none!important}
+.mtoc{margin-top:14px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:14px}
+.mtoc h3{margin:0 0 10px;font-size:16px}.mtoc .mt-tw{overflow-x:auto;margin-top:10px}
+.mtoc td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.mtoc th{text-align:left;white-space:nowrap}
+.mtoc tr.added td{background:#ECFDF3}.mtoc tr.removed td{background:#FEF3F2}.mtoc tr.changed td{background:#FFFAEB}
+.mtoc .bad{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px}
+.mtoc .bad.added{background:#D1FADF;color:#05603A}.mtoc .bad.removed{background:#FEE4E2;color:#912018}.mtoc .bad.changed{background:#FEF0C7;color:#93370D}.mtoc .bad.same{background:#EEF2F6;color:#475467}
+.mtoc .warn{color:#B42318;font-size:13px;margin:6px 0}
 .al{position:fixed;inset:0;z-index:50;background:var(--bg,#f4f6f9);display:flex;flex-direction:column}
 .al.hidden{display:none}
 .al-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 14px;border-bottom:1px solid #d6dde6;background:#fff}
@@ -173,10 +180,12 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-r
         <label class="chk"><input type="checkbox" id="pdfAlign" checked> Auto-align sheets</label>
         <label class="chk"><input type="checkbox" id="pdfGrey" checked> Show unchanged in grey</label>
         <button class="primary" id="pdfGo" disabled>Compare</button>
+        <button id="pdfMto" type="button" disabled title="Compare the material lists printed on the two isometrics">Compare MTO<span class="pro-tag">PRO</span></button>
         <button id="pdfHand" type="button" disabled title="Move, scale and rotate the old sheet over the new one yourself">Align by hand<span class="pro-tag">PRO</span></button>
       </div>
       <p class="small muted" style="margin:8px 0 0">One sheet per file (single-page PDF). Pipe Ref Pro also takes scanned PNG or JPG sheets and lets you line the two sheets up by hand.</p>
       <div class="status" id="pdfStatus"></div>
+      <div id="pdfMtoBox" class="mtoc hidden"></div>
     </div>
 
     <div id="pdfResult" class="hidden">
@@ -246,8 +255,10 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-r
         </div>
         <button id="pcfSample">Load sample</button>
         <button class="primary" id="pcfGo" disabled>Compare</button>
+        <button id="pcfMto" type="button" disabled title="Compare the material take-off of the two PCF files">Compare MTO<span class="pro-tag">PRO</span></button>
       </div>
       <div class="status" id="pcfStatus"></div>
+      <div id="pcfMtoBox" class="mtoc hidden"></div>
     </div>
 
     <div id="pcfResult" class="hidden">
@@ -718,7 +729,7 @@ const pdfStatus = (m, err) => { const s = $('#pdfStatus'); s.textContent = m; s.
 const proOn = () => { try { const v = JSON.parse(localStorage.getItem('piperef-pro') || 'null'); return !!(v && v.key && v.exp > Date.now() && !v.revoked); } catch (e) { return false; } };
 const isImg = f => /\.(png|jpe?g)$/i.test(f.name || '');
 const proGate = what => { if (proOn()) return true; if (window.__proGate && !document.querySelector('dialog.pro-dlg[open]')) window.__proGate(what); return false; };
-const pdfReady = () => { $('#pdfGo').disabled = !(P.fOld && P.fNew); $('#pdfHand').disabled = !(P.fOld && P.fNew); };
+const pdfReady = () => { const ok = !(P.fOld && P.fNew); $('#pdfGo').disabled = ok; $('#pdfHand').disabled = ok; $('#pdfMto').disabled = ok; };
 const takePdf = (key, el) => f => {
   if (isImg(f) && !proGate('Comparing scanned PNG or JPG sheets')) { el.classList.remove('has'); el.querySelector('.fname').textContent = 'PDF only on the free version'; el.querySelector('input').value = ''; return; }
   P[key] = f; P[key === 'fOld' ? 'dOld' : 'dNew'] = null; pdfReady(); };
@@ -1084,12 +1095,12 @@ $$('[data-ar]').forEach(b => b.onclick = () => { A.T.r = Math.round((A.T.r + +b.
 const Q = {tOld:null, tNew:null, nOld:'', nNew:'', res:null, show:{added:true, removed:true, modified:true, moved:true, unchanged:false}, sel:null, view:{s:1, tx:0, ty:0}};
 const pcfStatus = (m, err) => { const s = $('#pcfStatus'); s.textContent = m; s.classList.toggle('err', !!err); };
 const readText = f => f.text ? f.text() : new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(f); });
-setupDrop($('#dropPcfOld'), ['pcf', 'txt'], async f => { Q.tOld = await readText(f); Q.nOld = f.name; $('#pcfGo').disabled = !(Q.tOld && Q.tNew); });
-setupDrop($('#dropPcfNew'), ['pcf', 'txt'], async f => { Q.tNew = await readText(f); Q.nNew = f.name; $('#pcfGo').disabled = !(Q.tOld && Q.tNew); });
+setupDrop($('#dropPcfOld'), ['pcf', 'txt'], async f => { Q.tOld = await readText(f); Q.nOld = f.name; $('#pcfGo').disabled = $('#pcfMto').disabled = !(Q.tOld && Q.tNew); });
+setupDrop($('#dropPcfNew'), ['pcf', 'txt'], async f => { Q.tNew = await readText(f); Q.nNew = f.name; $('#pcfGo').disabled = $('#pcfMto').disabled = !(Q.tOld && Q.tNew); });
 $('#pcfSample').onclick = () => {
   Q.tOld = SAMPLE_OLD; Q.tNew = SAMPLE_NEW;
   for (const [id, n] of [['#dropPcfOld', 'sample_rev0.pcf'], ['#dropPcfNew', 'sample_rev1.pcf']]){ const el = $(id); el.classList.add('has'); el.querySelector('.fname').textContent = n + '  ·  built-in sample'; el.querySelector('.fname').style.color = ''; }
-  $('#pcfGo').disabled = false; runPcf();
+  $('#pcfGo').disabled = false; $('#pcfMto').disabled = false; runPcf();
 };
 $('#pcfGo').onclick = runPcf;
 
@@ -1273,8 +1284,9 @@ window.addEventListener('resize', () => { if (Q.res && !$('#tab-pcf').classList.
 $$('.tab').forEach(t => t.addEventListener('click', () => { if (t.dataset.tab === 'pcf' && Q.res) setTimeout(fitIso, 0); if (t.dataset.tab === 'pdf' && P.cRes) setTimeout(fitZoom, 0); }));
 </script>
 <script type="module">
-import * as PRO from './procore.js?v=20261206i';
-import {xlsx, save} from './xlsxw.js?v=20261206i';
+import * as PRO from './procore.js?v=20261206j';
+import {xlsx, save} from './xlsxw.js?v=20261206j';
+import {parsePDF, parsePCF, combine} from './imcore.js?v=20261206j';
 window.__proGate = what => PRO.gate(what);
 const $$ = s => document.querySelector(s);
 const day = () => new Date().toLocaleDateString('en-GB');
@@ -1293,7 +1305,7 @@ function pdfReport() {
     { name: 'Change areas', title: 'Linework change areas (top to bottom, left to right)', rows: [['No.', 'Type', 'Removed ink (px)', 'Added ink (px)', 'Where on the sheet', 'x (%)', 'y (%)', 'Width (%)', 'Height (%)'], ...cl.map((c, i) => [i + 1, c.nr && c.na ? 'Changed' : c.nr ? 'Removed' : 'Added', c.nr, c.na, area(c), Math.round(c.x / W * 1000) / 10, Math.round(c.y / H * 1000) / 10, Math.round(c.w / W * 1000) / 10, Math.round(c.h / H * 1000) / 10])] },
     { name: 'Text differences', title: 'Text that appears only on one sheet', rows: [['Only in old', 'Only in new'], ...Array.from({ length: Math.max(td.removed.length, td.added.length) }, (_, i) => [td.removed[i] ?? null, td.added[i] ?? null])] }];
   const nm = base(P.fOld?.name, P.fNew?.name);
-  save(xlsx(sheets, { title: 'Iso compare report' }), nm + '_report.xlsx');
+  save(xlsx([...sheets, ...mtoSheet('pdf')], { title: 'Iso compare report' }), nm + '_report.xlsx');
   if (P.cRes) { const c = document.createElement('canvas'); c.width = P.W; c.height = P.H; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(P.cRes, 0, 0);
     x.strokeStyle = '#1849A9'; x.lineWidth = Math.max(2, W / 600); x.font = `bold ${Math.max(14, W / 90)}px Arial`; x.fillStyle = '#1849A9';
     cl.forEach((k, i) => { x.strokeRect(k.x - 6, k.y - 6, k.w + 12, k.h + 12); x.fillText(String(i + 1), k.x - 4, k.y - 10); });
@@ -1311,8 +1323,44 @@ function pcfReport() {
     { name: 'Summary', title: 'PCF revision compare: report', head: 0, rows: [['Old (issued)', Q.nOld || ''], ['New (latest)', Q.nNew || ''], ['Units', R.units || ''], ['Added', c.added || 0], ['Removed', c.removed || 0], ['Modified', c.modified || 0], ['Moved', c.moved || 0], ['Unchanged', c.unchanged || 0], ['Date', day()], [], ['Made with Pipe Ref iso compare (piperef.net). Files were compared in the browser and not uploaded.']] },
     { name: 'Component changes', title: 'Component changes', rows: [['#', 'Status', 'Component', 'Item code', 'Description', 'Location', 'Details'], ...rows], widths: [6, 11, 26, 18, 40, 30, 60] },
     { name: 'BOM changes', title: 'Quantity changes (pipe in length, others in pieces)', rows: [['Item', 'Old', 'New', 'Change', 'Unit', 'Changed'], ...bom] },
-    { name: 'Header', title: 'Header attributes', rows: [['Attribute', 'Old', 'New', 'Changed'], ...(R.header || []).map(h => [h.k, h.from ?? '', h.to ?? '', h.changed ? 'Yes' : ''])] }], { title: 'PCF compare report' }), base(Q.nOld, Q.nNew) + '_report.xlsx');
+    { name: 'Header', title: 'Header attributes', rows: [['Attribute', 'Old', 'New', 'Changed'], ...(R.header || []).map(h => [h.k, h.from ?? '', h.to ?? '', h.changed ? 'Yes' : ''])] }, ...mtoSheet('pcf')], { title: 'PCF compare report' }), base(Q.nOld, Q.nNew) + '_report.xlsx');
 }
+/* ---- MTO compare (Pro): material lists of the two isometrics, side by side ---- */
+const MT = {pdf: null, pcf: null, all: {pdf: false, pcf: false}};
+const escH = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const keyOf = e => (e.code ? 'C:' + e.code.toUpperCase() : 'D:' + e.desc.toUpperCase().replace(/[^A-Z0-9#\/.\-]+/g, ' ').trim() + '|' + String(e.size).replace(/\s/g, '')) + '|' + e.unit;
+const fq = (q, u) => q == null ? '' : u === 'm' ? (Math.round(q * 100) / 100).toFixed(2) : String(Math.round(q * 100) / 100);
+function mtoDiff(a, b) { const A = new Map(combine(a, false).map(e => [keyOf(e), e])), B = new Map(combine(b, false).map(e => [keyOf(e), e])), out = [];
+  for (const [k, e] of A) { const n = B.get(k); const tol = e.unit === 'm' ? 0.005 : 0.0001;
+    if (!n) out.push({st: 'removed', e, old: e.qty, nw: null}); else out.push({st: Math.abs(n.qty - e.qty) > tol ? 'changed' : 'same', e: n, old: e.qty, nw: n.qty, descWas: n.desc !== e.desc ? e.desc : ''}); }
+  for (const [k, e] of B) if (!A.has(k)) out.push({st: 'added', e, old: null, nw: e.qty});
+  const rank = {removed: 0, added: 1, changed: 2, same: 3}; return out.sort((x, y) => rank[x.st] - rank[y.st] || x.e.cat.localeCompare(y.e.cat) || x.e.desc.localeCompare(y.e.desc)); }
+function mtoRender(kind) { const R = MT[kind], box = $$('#' + kind + 'MtoBox'); if (!R) return;
+  const c = {added: 0, removed: 0, changed: 0, same: 0}; R.rows.forEach(r => c[r.st]++);
+  const vis = R.rows.filter(r => MT.all[kind] || r.st !== 'same'), lbl = {added: 'Added', removed: 'Removed', changed: 'Qty changed', same: 'Unchanged'};
+  box.innerHTML = `<h3>MTO compare</h3>${R.notes.map(n => `<p class="warn">${escH(n)}</p>`).join('')}
+   <div class="chips"><span class="chip"><span class="dot" style="background:#12B76A"></span>Added <b>${c.added}</b></span><span class="chip"><span class="dot" style="background:#F04438"></span>Removed <b>${c.removed}</b></span><span class="chip"><span class="dot" style="background:#F79009"></span>Qty changed <b>${c.changed}</b></span><span class="chip"><span class="dot" style="background:#98A2B3"></span>Unchanged <b>${c.same}</b></span>
+   <label class="small" style="display:inline-flex;gap:6px;align-items:center;margin-left:8px"><input type="checkbox" data-mt-all="${kind}" ${MT.all[kind] ? 'checked' : ''}> Show unchanged</label></div>
+   ${vis.length ? `<div class="mt-tw"><table><thead><tr><th>Change</th><th>Category</th><th>Description</th><th>Size</th><th>Item code</th><th>Old qty</th><th>New qty</th><th>Difference</th><th>Unit</th></tr></thead><tbody>${vis.map(r => { const d = (r.nw || 0) - (r.old || 0);
+     return `<tr class="${r.st}"><td><span class="bad ${r.st}">${lbl[r.st]}</span></td><td>${escH(r.e.cat)}</td><td>${escH(r.e.desc)}${r.descWas ? `<br><small class="muted">was: ${escH(r.descWas)}</small>` : ''}</td><td>${escH(r.e.size)}</td><td>${escH(r.e.code)}</td><td class="n">${fq(r.old, r.e.unit)}</td><td class="n">${fq(r.nw, r.e.unit)}</td><td class="n">${r.st === 'same' ? '' : (d > 0 ? '+' : '') + fq(d, r.e.unit)}</td><td>${r.e.unit}</td></tr>`; }).join('')}</tbody></table></div>`
+     : `<p class="small muted" style="margin:6px 0 0">${R.rows.length ? 'No MTO changes: both isometrics list the same materials and quantities.' : 'No materials could be compared.'}</p>`}`;
+}
+async function mtoRun(kind) {
+  if (!PRO.gate('Comparing the MTO of two isometrics')) return;
+  const box = $$('#' + kind + 'MtoBox'); box.classList.remove('hidden'); box.innerHTML = '<p class="small muted">Reading the material lists…</p>';
+  try { let a, b; const notes = [];
+    if (kind === 'pdf') { const rd = async f => /\.(png|jpe?g)$/i.test(f.name) ? {rows: [], note: 'This is an image, so it has no material list text to read.'} : parsePDF(new Uint8Array(await f.arrayBuffer()), f.name, window.pdfjsLib);
+      a = await rd(P.fOld); b = await rd(P.fNew); }
+    else { a = parsePCF(Q.tOld || '', Q.nOld || 'old.pcf'); b = parsePCF(Q.tNew || '', Q.nNew || 'new.pcf'); }
+    if (a.note) notes.push('Old: ' + a.note); if (b.note) notes.push('New: ' + b.note);
+    MT[kind] = {rows: (a.rows.length || b.rows.length) ? mtoDiff(a.rows, b.rows) : [], notes}; mtoRender(kind);
+    box.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  } catch (e) { console.error(e); box.innerHTML = '<p class="warn">The material lists could not be read: ' + escH(e.message || e) + '</p>'; }
+}
+$$('#pdfMto').addEventListener('click', () => mtoRun('pdf')); $$('#pcfMto').addEventListener('click', () => mtoRun('pcf'));
+document.addEventListener('change', e => { const k = e.target.dataset?.mtAll; if (k) { MT.all[k] = e.target.checked; mtoRender(k); } });
+const mtoSheet = kind => { const R = MT[kind]; if (!R) return []; const lbl = {added: 'Added', removed: 'Removed', changed: 'Qty changed', same: 'Unchanged'};
+  return [{ name: 'MTO changes', title: 'MTO compare (material lists of the two isometrics)', rows: [['Change', 'Category', 'Description', 'Size', 'Item code', 'Old qty', 'New qty', 'Difference', 'Unit'], ...R.rows.map(r => [lbl[r.st], r.e.cat, r.e.desc, r.e.size, r.e.code, r.old == null ? null : Math.round(r.old * 1000) / 1000, r.nw == null ? null : Math.round(r.nw * 1000) / 1000, r.st === 'same' ? null : Math.round(((r.nw || 0) - (r.old || 0)) * 1000) / 1000, r.e.unit])] }]; };
 /* ---- saved workspaces ---- */
 const host = document.createElement('div'); const tabs = $$('.tabs'); tabs.parentNode.insertBefore(host, tabs);
 const curTab = () => document.querySelector('.tab.on')?.dataset.tab || 'pdf';
@@ -1326,8 +1374,8 @@ PRO.mountWS(host, { tool: 'iso', title: 'Iso compare',
   set: async w => {
     const [a, b] = w.files, st = w.state || {};
     document.querySelector(`.tab[data-tab="${st.mode === 'pcf' ? 'pcf' : 'pdf'}"]`)?.click();
-    if (st.mode === 'pcf') { Q.tOld = new TextDecoder().decode(a.data); Q.nOld = a.name; Q.tNew = new TextDecoder().decode(b.data); Q.nNew = b.name; label('#dropPcfOld', a.name); label('#dropPcfNew', b.name); $$('#pcfGo').disabled = false; runPcf(); }
-    else { P.fOld = new File([a.data], a.name, { type: a.type || 'application/pdf' }); P.fNew = new File([b.data], b.name, { type: b.type || 'application/pdf' }); P.dOld = P.dNew = null; label('#dropPdfOld', a.name); label('#dropPdfNew', b.name); $$('#pdfGo').disabled = false; $$('#pdfHand').disabled = false; await runPdf(); if (st.hand) { P.hand = st.hand; A.T = { ...st.hand }; A.tO = P.ro.canvas; await applyAlign(); } }
+    if (st.mode === 'pcf') { Q.tOld = new TextDecoder().decode(a.data); Q.nOld = a.name; Q.tNew = new TextDecoder().decode(b.data); Q.nNew = b.name; label('#dropPcfOld', a.name); label('#dropPcfNew', b.name); $$('#pcfGo').disabled = false; $$('#pcfMto').disabled = false; runPcf(); }
+    else { P.fOld = new File([a.data], a.name, { type: a.type || 'application/pdf' }); P.fNew = new File([b.data], b.name, { type: b.type || 'application/pdf' }); P.dOld = P.dNew = null; label('#dropPdfOld', a.name); label('#dropPdfNew', b.name); $$('#pdfGo').disabled = false; $$('#pdfHand').disabled = false; $$('#pdfMto').disabled = false; await runPdf(); if (st.hand) { P.hand = st.hand; A.T = { ...st.hand }; A.tO = P.ro.canvas; await applyAlign(); } }
   } });
 </script>
 </body>

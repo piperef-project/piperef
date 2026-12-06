@@ -1,6 +1,6 @@
 /* Pipe Ref Pro on the client: Pro key state, the "Pro feature" prompt, and saved workspaces (IndexedDB, this browser only).
    The key is checked against shop.piperef.net at most every 2 days; files in a workspace never leave the device. */
-import { zip, unzip, save } from './xlsxw.js?v=20261206i';
+import { zip, unzip, save } from './xlsxw.js?v=20261206j';
 const API = 'https://shop.piperef.net/api/pro', LS = 'piperef-pro';
 const read = () => { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch { return null; } };
 const write = v => { try { v ? localStorage.setItem(LS, JSON.stringify(v)) : localStorage.removeItem(LS); } catch {} };
