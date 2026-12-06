@@ -1,8 +1,10 @@
 /* P&ID take-off: load a PDF P&ID, teach each symbol once, find them all, trace the lines and count per line number.
    Everything runs in the browser; the PDF never leaves the computer. Engine in pidcore.js, PDF reading by pdf.js (Apache-2.0). */
-import {extract,makeTemplate,findAll,guessPipeW,trace} from './pidcore.js?v=20261205c';
+import {extract,makeTemplate,findAll,guessPipeW,trace} from './pidcore.js?v=20261206b';
+import * as PRO from './procore.js?v=20261206b';
+import {xlsx,save as saveFile} from './xlsxw.js?v=20261206b';
 const P=document.getElementById('p-pidto');
-const V='20261205c';
+const V='20261206b';
 if(!document.getElementById('pt-css')){const st=document.createElement('style');st.id='pt-css';st.textContent=`
 #p-pidto .pt-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
 #p-pidto .pt-note svg{flex:none;width:18px;height:18px;margin-top:1px;stroke:#147A4A;fill:none;stroke-width:2}
@@ -124,6 +126,7 @@ function shell(){
      <p style="margin:0">Matches line numbers like 6"-P-1001-A1. Change it to suit your project; drawings whose text is drawn as lines (SHX fonts) have no readable text, so use <b>Name a line</b>.</p></div></div>
   </aside>
  </div>
+ <div id="ptWS"></div>
  <section class="pt-res" id="ptRes"></section>
  <section class="pt-help"><h2>How it works</h2><ol>
   <li><b>Open the P&amp;ID</b> as a PDF. Open the next sheet any time; your taught symbols stay. Vector PDFs exported from CAD work; scanned images do not, because the tool reads the drawn lines and text.</li>
@@ -136,7 +139,8 @@ function shell(){
 
 /* ------------------------------------------------------------ loading */
 async function lib(){if(pdfjs)return pdfjs;pdfjs=await import(`./pdfjs/pdf.min.mjs?v=${V}`);pdfjs.GlobalWorkerOptions.workerSrc=new URL(`./pdfjs/pdf.worker.min.mjs?v=${V}`,import.meta.url).href;return pdfjs;}
-async function open(buf,name){msg('Reading the PDF…');try{const L=await lib();doc=await L.getDocument({data:buf}).promise;}catch(e){msg('This file could not be read as a PDF.','warn');return;}
+let rawBuf=null;
+async function open(buf,name){msg('Reading the PDF…');rawBuf=new Uint8Array(buf).slice();try{const L=await lib();doc=await L.getDocument({data:buf}).promise;}catch(e){msg('This file could not be read as a PDF.','warn');return;}
  fileName=name;pages={};sel=null;pg=1;const ps=P.querySelector('#ptPage');ps.disabled=false;ps.innerHTML=Array.from({length:doc.numPages},(_,i)=>`<option value="${i+1}">Page ${i+1} of ${doc.numPages}</option>`).join('');
  P.querySelectorAll('#ptZo,#ptZi,#ptFit,#ptPan,#ptTeach,#ptLabel').forEach(b=>b.disabled=false);
  await showPage(1,true);const d=await pageData(1);const g=guessPipeW(d);fillWeights(g);
@@ -253,12 +257,12 @@ function results(){const R=P.querySelector('#ptRes');if(!R)return;const rows=mer
   <label>Class for MTO<select id="ptCls">${['150','300','600','900','1500','2500'].map(c=>`<option${c===S.cls?' selected':''}>${c}</option>`).join('')}</select></label><label>Schedule for MTO<select id="ptSch">${['10','20','40','STD','80','XS','160','XXS'].map(c=>`<option${c===S.sch?' selected':''}>${c}</option>`).join('')}</select></label>
   <label style="flex-direction:row;align-items:center;gap:8px;align-self:flex-end;height:36px"><input type="checkbox" id="ptSw"${S.sw?' checked':''}> Valves 1½" and smaller are socket welded (no flanges)</label></div>
  <p style="font-size:13px;color:var(--muted);margin:0 0 10px">Flanges: 2 per flanged item and 1 per equipment connection. Elbows: length ÷ the elbow spacing. Spools: length ÷ spool length, plus one per flanged item.</p>
- <div class="pt-bar"><button class="pt-b pri" id="ptMto" type="button">Send to MTO calculator</button><button class="pt-b" id="ptCsv" type="button">Download CSV</button></div><p class="pt-msg" id="ptMsg2"></p>`;
+ <div class="pt-bar"><button class="pt-b pri" id="ptMto" type="button">Send to MTO calculator</button><button class="pt-b" id="ptCsv" type="button">Download CSV</button><button class="pt-b" id="ptXlsx" type="button">Download Excel${PRO.tag()}</button></div><p class="pt-msg" id="ptMsg2"></p>`;
  R.querySelectorAll('tbody tr').forEach(tr=>tr.onclick=e=>{if(e.target.tagName==='INPUT')return;sel=sel===tr.dataset.tag?null:tr.dataset.tag;const pgs=merged().find(r=>r.tag===sel);if(pgs&&!pgs.pages.has(pg)){showPage([...pgs.pages][0]);}results();overlay();});
  R.querySelectorAll('[data-len]').forEach(i=>i.onchange=()=>{const v=i.value===''?undefined:+i.value;if(v==null)delete S.len[i.dataset.len];else S.len[i.dataset.len]=v;sv('pidto_len',S.len);results();});
  const on=(id,k,key,f=v=>v)=>{const e=R.querySelector('#'+id);e.onchange=()=>{S[k]=f(e.type==='checkbox'?e.checked:e.value);sv(key,S[k]);results();};};
  on('ptElb','elb','pidto_elb',Number);on('ptSp','spool','pidto_spool',Number);on('ptCls','cls','pidto_cls');on('ptSch','sch','pidto_sch');on('ptSw','sw','pidto_sw');
- R.querySelector('#ptCsv').onclick=()=>csv(rows,kinds);R.querySelector('#ptMto').onclick=()=>toMto(rows);}
+ R.querySelector('#ptCsv').onclick=()=>csv(rows,kinds);R.querySelector('#ptXlsx').onclick=()=>{if(PRO.gate('Excel download'))excel(rows,kinds);};R.querySelector('#ptMto').onclick=()=>toMto(rows);}
 function csv(rows,kinds){const h=['Line','NPS',...kinds.map(k=>KN[k]),'Tees','Equipment ends','Open ends','Flanges (est.)','Length m','Elbows (est.)','Spools (est.)','Pages'];
  const L=[`# P&ID take-off from ${fileName||'drawing'} (piperef.net). Estimates: elbows 1 per ${S.elb} m, spools ${S.spool} m.`,h.join(',')].concat(rows.map(r=>{const e=est(r);return [r.tag,e.nps,...kinds.map(k=>r.k[k]||0),r.tee+r.cross,r.eq,r.open,e.fl,e.L||'',e.elb??'',e.sp??'',[...r.pages].join(' ')].map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',');}));
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+L.join('\n')],{type:'text/csv'}));a.download=(fileName.replace(/\.pdf$/i,'')||'pid')+'-takeoff.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
@@ -291,3 +295,21 @@ async function autoSample(){const d=await pageData(2);pages[2].skip=true;const k
  S.lib=S.lib.filter(t=>!t.sample).concat(add.map(t=>({...t,sample:1})));libList();steps();await findEverywhere();if(pg!==1)await showPage(1,true);}
 shell();
 window.renderPIDTO=()=>{if(doc&&pages[pg])draw();};
+
+function excel(rows,kinds){const h=['Line','NPS',...kinds.map(k=>KN[k]),'Tees','Equipment ends','Open ends','Flanges (est.)','Length (m)','Elbows (est.)','Spools (est.)','Pages'];
+ const body=rows.map(r=>{const e=est(r);return [r.tag,e.nps,...kinds.map(k=>r.k[k]||0),r.tee+r.cross,r.eq,r.open,e.fl,e.L||null,e.elb??null,e.sp??null,[...r.pages].join(' ')];});
+ const tot=['Total','',...kinds.map((k,i)=>body.reduce((a,r)=>a+(+r[2+i]||0),0)),...[0,1,2,3,4,5,6].map(j=>{const c=2+kinds.length+j;return body.reduce((a,r)=>a+(typeof r[c]==='number'?r[c]:0),0)||null;}),''];
+ const sum=kinds.map(k=>[KN[k],rows.reduce((a,r)=>a+(r.k[k]||0),0)]);
+ const name=(fileName.replace(/\.pdf$/i,'')||'pid');
+ saveFile(xlsx([{name:'Take-off',title:`P&ID take-off: ${fileName||'drawing'}`,rows:[h,...body,[],tot]},
+  {name:'Item totals',title:'Totals by item',rows:[['Item','Count'],...sum]},
+  {name:'Notes',head:0,rows:[['Made with Pipe Ref P&ID take-off (piperef.net), '+new Date().toLocaleDateString('en-GB')],['Source drawing: '+(fileName||'')],[`Estimates: elbows 1 per ${S.elb} m of line, spools ${S.spool} m long, flanges from valves and equipment ends.`],['Counts come from symbols you taught the tool; check them against the drawing before ordering material.']]}],{title:'P&ID take-off'}),name+'-takeoff.xlsx');}
+/* saved workspaces (Pro) */
+const wsEl=P.querySelector('#ptWS');
+if(wsEl)PRO.mountWS(wsEl,{tool:'pidto',title:'P&ID take-off',canSave:()=>!!rawBuf,
+ get:async()=>{const pg={};for(const n in pages){const {data,page,...rest}=pages[n];pg[n]=rest;}
+  return{name:fileName.replace(/\.pdf$/i,''),files:[{name:fileName,type:'application/pdf',data:rawBuf}],state:{lib:S.lib,pattern:S.pattern,cls:S.cls,sch:S.sch,elb:S.elb,spool:S.spool,sw:S.sw,len:S.len,pages:pg}};},
+ set:async w=>{const st=w.state||{};Object.assign(S,{lib:st.lib||[],pattern:st.pattern??S.pattern,cls:st.cls??S.cls,sch:st.sch??S.sch,elb:st.elb??S.elb,spool:st.spool??S.spool,sw:st.sw??S.sw,len:st.len||{}});
+  const f=w.files[0];if(!f)return;await open(new Uint8Array(f.data),f.name);
+  for(const n in (st.pages||{})){pages[n]=Object.assign(pages[n]||{},st.pages[n]);}
+  try{overlay();results();libList();teachCard();steps();}catch(e){}msg(`Workspace “${w.name}” opened.`);}});

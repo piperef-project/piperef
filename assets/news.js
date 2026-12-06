@@ -1,6 +1,7 @@
 /* What's new: a small card shown once per release, bottom right. Newest first; bump nothing else, the first id is the release. */
 (function(){
 const NEWS=[
+{id:'2026-12-06p',date:'6 Dec 2026',tag:'New',title:'Pipe Ref Pro',text:'Everything stays free. Pro adds an Excel calculator pack, a CAD symbol library, Excel reports and saved workspaces for the P&ID take-off, spec assistant and iso compare. ₹199 a month or ₹1,499 a year.',href:'pro.html'},
 {id:'2026-12-05s',date:'5 Dec 2026',tag:'New',title:'Secondary steel supports in 3D',text:'Cantilevers, knee braces, wall and vessel brackets, T- and L-posts, sleepers, goal posts, box frames, trapezes and intermediate rack beams, with members, design checks and when to use each.',href:'secondary-steel-supports.html'},
 {id:'2026-12-05d',date:'5 Dec 2026',tag:'New',title:'Sample piping project: Unit 100',text:'A complete fictional crude charge and preheat area: interactive P&ID, line list, equipment and piping classes, with the reason behind every design choice.',href:'sample-project.html'},
 {id:'2026-12-03n',date:'3 Dec 2026',tag:'New',title:'Industry news, updated daily',text:'Oil and gas, power, renewables and water treatment headlines: new projects, tenders, EPC awards and technology, filtered by topic and region.',href:'industry-news.html'},

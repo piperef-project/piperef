@@ -861,7 +861,7 @@ async function comparePages(){
   P.sel = -1;
   // text
   const td = multisetDiff(ro.text, rn.text);
-  renderTextDiff(td);
+  P.td = td; renderTextDiff(td);
   renderClusterList();
   $('#pdfResult').classList.remove('hidden');
   fitZoom(); draw();
@@ -1138,6 +1138,63 @@ function drawIso(){
 })();
 window.addEventListener('resize', () => { if (Q.res && !$('#tab-pcf').classList.contains('hidden')) drawIso(); });
 $$('.tab').forEach(t => t.addEventListener('click', () => { if (t.dataset.tab === 'pcf' && Q.res) setTimeout(fitIso, 0); if (t.dataset.tab === 'pdf' && P.cRes) setTimeout(fitZoom, 0); }));
+</script>
+<script type="module">
+import * as PRO from './procore.js?v=20261206b';
+import {xlsx, save} from './xlsxw.js?v=20261206b';
+const $$ = s => document.querySelector(s);
+const day = () => new Date().toLocaleDateString('en-GB');
+/* ---- report buttons ---- */
+const btn = (id, label) => { const b = document.createElement('button'); b.id = id; b.type = 'button'; b.innerHTML = label + PRO.tag(); return b; };
+const tb = $$('#pdfResult .toolbar'); if (tb) { const b = btn('pdfReport', 'Download report'); b.style.marginLeft = 'auto'; tb.appendChild(b);
+  b.onclick = () => { if (!PRO.gate('The comparison report')) return; pdfReport(); }; }
+const pr = $$('#pcfResult'); if (pr) { const w = document.createElement('div'); w.style.cssText = 'display:flex;justify-content:flex-end;margin:0 0 10px'; const b = btn('pcfReport', 'Download report'); w.appendChild(b); pr.prepend(w);
+  b.onclick = () => { if (!PRO.gate('The comparison report')) return; pcfReport(); }; }
+const base = (a, b) => ((a || 'old').replace(/\.[^.]+$/, '') + '_vs_' + (b || 'new').replace(/\.[^.]+$/, '')).replace(/[^\w\-]+/g, '_').slice(0, 80);
+function pdfReport() {
+  const W = P.W || 1, H = P.H || 1, cl = P.clusters || [], td = P.td || { removed: [], added: [] };
+  const area = c => { const cx = (c.x + c.w / 2) / W, cy = (c.y + c.h / 2) / H; return `${cy < 1 / 3 ? 'top' : cy < 2 / 3 ? 'middle' : 'bottom'} ${cx < 1 / 3 ? 'left' : cx < 2 / 3 ? 'centre' : 'right'}`; };
+  const sheets = [
+    { name: 'Summary', title: 'Isometric revision compare: report', head: 0, rows: [['Old (issued)', P.fOld?.name || ''], ['New (latest)', P.fNew?.name || ''], ['Pages compared', `${$$('#pgOld')?.value || 1} vs ${$$('#pgNew')?.value || 1}`], ['Alignment shift (px)', (P.shift || [0, 0]).join(', ')], ['Change areas', cl.length], ['Text only in old', td.removed.length], ['Text only in new', td.added.length], ['Date', day()], [], ['Made with Pipe Ref iso compare (piperef.net). Files were compared in the browser and not uploaded.']] },
+    { name: 'Change areas', title: 'Linework change areas (top to bottom, left to right)', rows: [['No.', 'Type', 'Removed ink (px)', 'Added ink (px)', 'Where on the sheet', 'x (%)', 'y (%)', 'Width (%)', 'Height (%)'], ...cl.map((c, i) => [i + 1, c.nr && c.na ? 'Changed' : c.nr ? 'Removed' : 'Added', c.nr, c.na, area(c), Math.round(c.x / W * 1000) / 10, Math.round(c.y / H * 1000) / 10, Math.round(c.w / W * 1000) / 10, Math.round(c.h / H * 1000) / 10])] },
+    { name: 'Text differences', title: 'Text that appears only on one sheet', rows: [['Only in old', 'Only in new'], ...Array.from({ length: Math.max(td.removed.length, td.added.length) }, (_, i) => [td.removed[i] ?? null, td.added[i] ?? null])] }];
+  const nm = base(P.fOld?.name, P.fNew?.name);
+  save(xlsx(sheets, { title: 'Iso compare report' }), nm + '_report.xlsx');
+  if (P.cRes) { const c = document.createElement('canvas'); c.width = P.W; c.height = P.H; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(P.cRes, 0, 0);
+    x.strokeStyle = '#1849A9'; x.lineWidth = Math.max(2, W / 600); x.font = `bold ${Math.max(14, W / 90)}px Arial`; x.fillStyle = '#1849A9';
+    cl.forEach((k, i) => { x.strokeRect(k.x - 6, k.y - 6, k.w + 12, k.h + 12); x.fillText(String(i + 1), k.x - 4, k.y - 10); });
+    c.toBlob(b => b && setTimeout(() => save(b, nm + '_overlay.png'), 400), 'image/png'); }
+}
+function pcfReport() {
+  const R = Q.res; if (!R) return;
+  const rows = R.rows.map((r, i) => { const c = r.b || r.a; return [i + 1, r.status.toUpperCase(), compLabel(c), c.code || '', c.desc || '', (c.centroid || c.pts?.[0]) ? loc(c.centroid || c.pts[0]) : '',
+    r.status === 'added' ? 'New in latest isometric' : r.status === 'removed' ? 'Not in latest isometric' : r.status === 'unchanged' ? '' : (r.det || []).map(d => d.k === 'MOVED BY' ? `${d.k} ${d.to}` : `${d.k}: ${d.from} → ${d.to}`).join('\n')]; });
+  const mm = (R.units || '').startsWith('MM');
+  const q = (r, s) => r.pipe ? (mm ? Math.round(r[s]) / 1000 : r[s]) : r[s === 'la' ? 'qa' : 'qb'];
+  const bom = R.bomRows.map(r => [r.key, q(r, 'la'), q(r, 'lb'), r.pipe ? Math.round(((r.lb - r.la) / (mm ? 1000 : 1)) * 1000) / 1000 : r.qb - r.qa, r.pipe ? (mm ? 'm' : R.units) : 'pcs', r.changed ? 'Yes' : '']);
+  const c = R.counts || {};
+  save(xlsx([
+    { name: 'Summary', title: 'PCF revision compare: report', head: 0, rows: [['Old (issued)', Q.nOld || ''], ['New (latest)', Q.nNew || ''], ['Units', R.units || ''], ['Added', c.added || 0], ['Removed', c.removed || 0], ['Modified', c.modified || 0], ['Moved', c.moved || 0], ['Unchanged', c.unchanged || 0], ['Date', day()], [], ['Made with Pipe Ref iso compare (piperef.net). Files were compared in the browser and not uploaded.']] },
+    { name: 'Component changes', title: 'Component changes', rows: [['#', 'Status', 'Component', 'Item code', 'Description', 'Location', 'Details'], ...rows], widths: [6, 11, 26, 18, 40, 30, 60] },
+    { name: 'BOM changes', title: 'Quantity changes (pipe in length, others in pieces)', rows: [['Item', 'Old', 'New', 'Change', 'Unit', 'Changed'], ...bom] },
+    { name: 'Header', title: 'Header attributes', rows: [['Attribute', 'Old', 'New', 'Changed'], ...(R.header || []).map(h => [h.k, h.from ?? '', h.to ?? '', h.changed ? 'Yes' : ''])] }], { title: 'PCF compare report' }), base(Q.nOld, Q.nNew) + '_report.xlsx');
+}
+/* ---- saved workspaces ---- */
+const host = document.createElement('div'); const tabs = $$('.tabs'); tabs.parentNode.insertBefore(host, tabs);
+const curTab = () => document.querySelector('.tab.on')?.dataset.tab || 'pdf';
+const u8 = async f => new Uint8Array(await f.arrayBuffer());
+const label = (id, n) => { const el = $$(id); if (!el) return; el.classList.add('has'); el.querySelector('.fname').textContent = n; el.querySelector('.fname').style.color = ''; };
+PRO.mountWS(host, { tool: 'iso', title: 'Iso compare',
+  canSave: () => curTab() === 'pdf' ? !!(P.fOld && P.fNew) : !!(Q.tOld && Q.tNew),
+  get: async () => curTab() === 'pdf'
+    ? { name: base(P.fOld.name, P.fNew.name), files: [{ name: P.fOld.name, type: 'application/pdf', data: await u8(P.fOld) }, { name: P.fNew.name, type: 'application/pdf', data: await u8(P.fNew) }], state: { mode: 'pdf', pgOld: $$('#pgOld')?.value, pgNew: $$('#pgNew')?.value } }
+    : { name: base(Q.nOld, Q.nNew), files: [{ name: Q.nOld || 'old.pcf', type: 'text/plain', data: new TextEncoder().encode(Q.tOld) }, { name: Q.nNew || 'new.pcf', type: 'text/plain', data: new TextEncoder().encode(Q.tNew) }], state: { mode: 'pcf' } },
+  set: async w => {
+    const [a, b] = w.files, st = w.state || {};
+    document.querySelector(`.tab[data-tab="${st.mode === 'pcf' ? 'pcf' : 'pdf'}"]`)?.click();
+    if (st.mode === 'pcf') { Q.tOld = new TextDecoder().decode(a.data); Q.nOld = a.name; Q.tNew = new TextDecoder().decode(b.data); Q.nNew = b.name; label('#dropPcfOld', a.name); label('#dropPcfNew', b.name); $$('#pcfGo').disabled = false; runPcf(); }
+    else { P.fOld = new File([a.data], a.name, { type: 'application/pdf' }); P.fNew = new File([b.data], b.name, { type: 'application/pdf' }); P.dOld = P.dNew = null; label('#dropPdfOld', a.name); label('#dropPdfNew', b.name); $$('#pdfGo').disabled = false; await runPdf(); }
+  } });
 </script>
 </body>
 </html>

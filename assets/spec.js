@@ -1,12 +1,15 @@
 /* Piping spec assistant: open a piping material specification PDF, find the pages that answer a question,
    and (optionally) have Claude write the answer from those pages only, through Pipe Ref's /api/spec worker.
    PDF reading by pdf.js (Apache-2.0). The PDF itself never leaves the browser; in "Search only" nothing does. */
+import * as PRO from './procore.js?v=20261206b';
+import {xlsx,save as saveFile} from './xlsxw.js?v=20261206b';
 const P=document.getElementById('p-spec');
-const V='20261205c';
+const V='20261206b';
 const API='https://spec.piperef.net/api/spec';
 const AI_ON=false; // AI answers come back later as a Pro feature
 if(!document.getElementById('sp-css')){const st=document.createElement('style');st.id='sp-css';st.textContent=`
 #p-spec .sp-app{margin:18px 0 28px;display:grid;gap:16px}
+#p-spec .sp-hh{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;font-size:14px}#p-spec .sp-hl{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#p-spec .sp-hl button{font:inherit;font-size:13px;border:1px solid var(--rule);background:var(--sheet);border-radius:999px;padding:5px 11px;cursor:pointer;color:var(--ink-2)}#p-spec .sp-hist:empty{display:none}
 #p-spec .sp-drop{border:2px dashed var(--rule);border-radius:16px;background:var(--sheet);padding:26px 20px;text-align:center;display:grid;gap:10px;justify-items:center}
 #p-spec .sp-drop.over{border-color:var(--accent);background:var(--paper)}
 #p-spec .sp-drop b{font-size:16px}#p-spec .sp-drop p{margin:0;color:var(--muted);font-size:13.5px}
@@ -73,7 +76,7 @@ function classOf(text){const m={};for(const x of text.matchAll(CLS_RE)){const c=
 const tok=s=>(s.toLowerCase().match(/[a-z0-9]+(?:[\/.][a-z0-9]+)*/g)||[]);
 
 async function open(file){
-  const ab=await file.arrayBuffer();fileName=file.name||'spec.pdf';pages=[];classes=[];
+  const ab=await file.arrayBuffer();fileName=file.name||'spec.pdf';pages=[];classes=[];rawBuf=new Uint8Array(ab).slice();HIST=[];
   const app=P.querySelector('.sp-app');app.innerHTML=`<p class="sp-busy" role="status">Opening ${esc(fileName)}…</p>`;
   try{const L=await lib();doc=await L.getDocument({data:new Uint8Array(ab)}).promise;}catch(e){app.innerHTML=`<p class="sp-err">This file could not be opened as a PDF.</p>`+dropHTML();bindDrop();return;}
   const st=app.querySelector('.sp-busy');let chars=0,prev='';
@@ -132,8 +135,10 @@ function fmt(t){const ref=s=>s.replace(/\[p(?:age)?s?\.?\s*([\d,\s–-]+)\]/gi,(
     const h=ref(l.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>'));
     if(/^[-•*]\s+/.test(l)){if(!ul){ul=[];out.push(ul);}ul.push(h.replace(/^[-•*]\s+/,''));}else{ul=null;out.push(`<p>${h}</p>`);}}
   return out.map(x=>Array.isArray(x)?`<ul>${x.map(i=>`<li>${i}</li>`).join('')}</ul>`:x).join('');}
+let rawBuf=null,HIST=[];
 async function ask(q){
   q=q.trim();if(!q)return;const out=P.querySelector('.sp-out');const r=query(q);
+  HIST=HIST.filter(h=>h.q!==q);HIST.push({q,t:Date.now(),hits:r.pick.map(({p})=>({n:p.n,cls:p.cls,lines:lineHits(r,p)}))});paintHist();
   if(!r.pick.length){out.innerHTML=`<div class="sp-ans"><p class="sp-off">Nothing in this PDF matches that question. Try the component name (gasket, bolting, branch, valve) and the class.</p></div>`;return;}
   const warn=r.unknown?`<p class="sp-off">Class ${esc(r.unknown)} was not found in this PDF. Classes found: ${classes.map(esc).join(', ')||'none'}.</p>`:'';
   const hits=`<section class="sp-hits"><h3>Pages that match</h3>${hitHTML(r)}</section>`;
@@ -172,7 +177,8 @@ function ui(scanned){
   <div class="sp-ex">${ex.map(e=>`<button type="button">${esc(e)}</button>`).join('')}</div>
   ${AI_ON?`<div class="sp-row"><div class="sp-mode" role="group" aria-label="Answer mode"><button type="button" data-m="ai" aria-pressed="${mode==='ai'}">Ask AI</button><button type="button" data-m="search" aria-pressed="${mode!=='ai'}">Search only</button></div><span class="sp-left"></span></div>`:''}
   <p class="sp-priv">${mode==='ai'?'Ask AI sends the 3 or 4 matching pages, as text, to Claude by Anthropic through Pipe Ref to write the answer. Nothing is stored. The PDF itself stays on your computer. If your spec is confidential, use Search only.':'Your spec is read inside your browser and nothing leaves your computer. You get the matching pages with the rows for your size highlighted.'}</p></div>
-  <div class="sp-out"></div>`;
+  <div class="sp-hist" id="spHist"></div>
+  <div class="sp-out"></div>`;paintHist();
   if(AI_ON){if(aiOK===null)status();else paintLeft();}
 }
 P.addEventListener('submit',e=>{if(e.target.closest('.sp-q')){e.preventDefault();ask(P.querySelector('#spQ').value);}});
@@ -185,3 +191,18 @@ P.addEventListener('click',e=>{const t=e.target;
   const x=t.closest('.sp-ex button');if(x){P.querySelector('#spQ').value=x.textContent;ask(x.textContent);}
 });
 const host=P.querySelector('#spApp')||P;host.insertAdjacentHTML('beforeend',`<div class="sp-app">${dropHTML()}</div>`);bindDrop();
+
+function lineHits(r,p){return p.ls.map((l,i)=>{const tm=tok(l).filter(t=>r.terms.has(t)).length;const rg=rangeOf(l),inR=!!(rg&&r.sizes.some(v=>v>=rg[0]-1e-6&&v<=rg[1]+1e-6));return{i,l,s:tm*2+(inR?.6:0)};}).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).slice(0,8).sort((a,b)=>a.i-b.i).map(x=>x.l);}
+function paintHist(){const h=P.querySelector('#spHist');if(!h)return;
+ h.innerHTML=HIST.length?`<div class="sp-hh"><b>Searches in this session (${HIST.length})</b><button type="button" class="sp-b" id="spXlsx">Download Excel${PRO.tag()}</button></div><div class="sp-hl">${HIST.slice().reverse().map(x=>`<button type="button" data-hq="${esc(x.q)}">${esc(x.q)}</button>`).join('')}</div>`:'';}
+function excel(){const rows=[['Question','Page','Class','Matching rows from the spec']];
+ for(const h of HIST)for(const x of h.hits)rows.push([h.q,x.n,x.cls||'',x.lines.join('\n')]);
+ const cls=classes.map(c=>[c,pages.filter(p=>p.cls===c).map(p=>p.n).join(', ')]);
+ saveFile(xlsx([{name:'Search results',title:`Spec search: ${fileName}`,rows,widths:[38,7,9,110]},{name:'Classes',title:'Piping classes found and their pages',rows:[['Class','Pages'],...cls]},
+  {name:'Notes',head:0,rows:[['Made with Pipe Ref spec assistant (piperef.net), '+new Date().toLocaleDateString('en-GB')],['Rows are copied from the PDF text. Always check the page itself before using a value.']]}],{title:'Spec search'}),fileName.replace(/\.pdf.*$/i,'')+'-spec-search.xlsx');}
+P.addEventListener('click',e=>{const x=e.target.closest('#spXlsx');if(x){if(PRO.gate('Excel download'))excel();return;}
+ const hq=e.target.closest('[data-hq]');if(hq){const i=P.querySelector('#spQ');if(i)i.value=hq.dataset.hq;ask(hq.dataset.hq);}});
+const wsHost=document.createElement('div');{const a=P.querySelector('.sp-app');a.parentNode.insertBefore(wsHost,a);}
+PRO.mountWS(wsHost,{tool:'spec',title:'Spec workspace',canSave:()=>!!rawBuf,
+ get:async()=>({name:fileName.replace(/\.pdf.*$/i,''),files:[{name:fileName,type:'application/pdf',data:rawBuf}],state:{hist:HIST.map(h=>h.q)}}),
+ set:async w=>{const f=w.files[0];if(!f)return;await open(new File([f.data],f.name,{type:'application/pdf'}));for(const q of (w.state?.hist||[]))await ask(q);}});

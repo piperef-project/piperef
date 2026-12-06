@@ -1,0 +1,103 @@
+/* Pipe Ref Pro on the client: Pro key state, the "Pro feature" prompt, and saved workspaces (IndexedDB, this browser only).
+   The key is checked against shop.piperef.net at most every 2 days; files in a workspace never leave the device. */
+import { zip, unzip, save } from './xlsxw.js?v=20261206b';
+const API = 'https://shop.piperef.net/api/pro', LS = 'piperef-pro';
+const read = () => { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch { return null; } };
+const write = v => { try { v ? localStorage.setItem(LS, JSON.stringify(v)) : localStorage.removeItem(LS); } catch {} };
+export const state = () => read();
+export const active = () => { const s = read(); return !!(s && s.key && s.exp > Date.now() && !s.revoked); };
+export async function check(key, force) {
+  const s = read(); key = (key || s?.key || '').trim().toUpperCase(); if (!key) return null;
+  if (!force && s && s.key === key && Date.now() - (s.checked || 0) < 2 * 864e5) return s;
+  try {
+    const r = await fetch(API + '/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }), j = await r.json();
+    if (!r.ok) { if (r.status === 404) write(null); throw new Error(j.message || 'Could not check the key.'); }
+    const v = { key, exp: j.exp, plan: j.plan, email: j.email, revoked: !j.active && j.exp > Date.now(), checked: Date.now() }; write(v); return v;
+  } catch (e) { if (force) throw e; return s; }
+}
+export function setKey(v) { write({ ...v, checked: Date.now() }); }
+export function signOut() { write(null); }
+if (read()?.key) check().catch(() => {});
+
+/* ---------- the Pro prompt ---------- */
+function css() {
+  if (document.getElementById('pro-css')) return; const st = document.createElement('style'); st.id = 'pro-css'; st.textContent = `
+.pro-tag{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.02em;line-height:1;padding:3px 6px;border-radius:5px;background:#FACC15;color:#0A1B45;vertical-align:1px;margin-left:6px}
+.pro-dlg{border:0;border-radius:16px;padding:0;max-width:440px;width:calc(100% - 32px);background:var(--sheet,#fff);color:var(--ink,#0F172A);box-shadow:0 30px 80px rgba(2,8,23,.35)}
+.pro-dlg::backdrop{background:rgba(2,8,23,.5)}
+.pro-dlg .pd{padding:22px 22px 18px;display:grid;gap:12px}.pro-dlg h2{margin:0;font-size:19px}.pro-dlg p{margin:0;color:var(--ink-2,#334155);font-size:14.5px;line-height:1.5}
+.pro-dlg ul{margin:0;padding-left:18px;color:var(--ink-2,#334155);font-size:14px;line-height:1.6}
+.pro-dlg .pr{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+.pro-dlg a.pb,.pro-dlg button{min-height:42px;padding:0 16px;border-radius:10px;font:inherit;font-weight:600;font-size:14.5px;display:inline-flex;align-items:center;cursor:pointer;text-decoration:none}
+.pro-dlg a.pb{background:#FACC15;color:#0A1B45;border:0}.pro-dlg button{border:1px solid var(--rule-strong,#CBD5E1);background:var(--sheet,#fff);color:var(--ink,#0F172A)}
+.ws{border:1px solid var(--rule,#E2E8F0);border-radius:12px;background:var(--sheet,#fff);padding:12px 14px;display:grid;gap:10px;margin:12px 0}
+.ws-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ws-h b{font-size:14.5px;margin-right:auto}
+.ws button{min-height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--rule-strong,#CBD5E1);background:var(--sheet,#fff);color:var(--ink,#0F172A);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+.ws button:disabled{opacity:.45;cursor:not-allowed}.ws button.pri{background:var(--accent,#1849A9);border-color:var(--accent,#1849A9);color:#fff}
+.ws ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}.ws li{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13.5px;border-top:1px solid var(--rule,#E2E8F0);padding-top:6px}
+.ws li span{margin-right:auto;min-width:0;overflow-wrap:anywhere}.ws li small{color:var(--muted,#64748B)}.ws .ws-m{font-size:13px;color:var(--muted,#64748B);margin:0}`;
+  document.head.appendChild(st);
+}
+export const tag = () => (css(), '<span class="pro-tag">PRO</span>');
+const PRO_URL = (location.pathname.includes('/assets/') ? '../' : '') + 'pro.html';
+export function gate(what) {
+  if (active()) return true; css();
+  const d = document.createElement('dialog'); d.className = 'pro-dlg';
+  d.innerHTML = `<div class="pd"><h2>${what} is a Pro feature</h2><p>The tool stays free to use on screen. Pipe Ref Pro adds:</p>
+   <ul><li>Excel downloads and saved workspaces for the P&amp;ID take-off, spec assistant and iso compare</li><li>Every calculator as an Excel workbook with live formulas</li><li>CAD symbol library for P&amp;IDs and isometrics</li></ul>
+   <p><b>₹199 a month or ₹1,499 a year.</b> No auto-renewal.</p>
+   <div class="pr"><a class="pb" href="${PRO_URL}" target="_top">See what Pro adds</a><button type="button" data-k>I have a Pro key</button><button type="button" data-x>Not now</button></div></div>`;
+  document.body.appendChild(d); d.showModal();
+  d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-x]')) d.close();
+    const k = e.target.closest('[data-k]'), see = e.target.closest('a.pb'); if (!k && !see) return;
+    let T = null; try { T = (window.top || window).openProSheet; } catch {}
+    if (T) { e.preventDefault(); d.close(); T(k ? { key: true } : { title: what }); } else if (k) (window.top || window).location.href = PRO_URL + '#key'; });
+  d.addEventListener('close', () => d.remove());
+  return false;
+}
+
+/* ---------- saved workspaces ---------- */
+const DB = () => new Promise((res, rej) => { const r = indexedDB.open('piperef-ws', 1); r.onupgradeneeded = () => r.result.createObjectStore('ws', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const tx = async (mode, fn) => { const db = await DB(); return new Promise((res, rej) => { const t = db.transaction('ws', mode), s = t.objectStore('ws'), out = fn(s); t.oncomplete = () => res(out.result ?? out); t.onerror = () => rej(t.error); }); };
+export const wsList = async tool => (await tx('readonly', s => s.getAll())).filter(w => w.tool === tool).sort((a, b) => b.saved - a.saved);
+export const wsPut = w => tx('readwrite', s => s.put(w));
+export const wsDel = id => tx('readwrite', s => s.delete(id));
+const fmtD = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* Mount the workspace bar. opts: {tool, title, get: async () => ({name, files:[{name,type,data:Uint8Array}], state}) | null, set: async ws => void, canSave: () => bool} */
+export function mountWS(el, opts) {
+  css(); el.classList.add('ws');
+  const paint = async () => {
+    const list = active() ? await wsList(opts.tool).catch(() => []) : [];
+    el.innerHTML = `<div class="ws-h"><b>Saved workspaces${tag()}</b><button type="button" class="pri" data-ws="save">Save this workspace</button><button type="button" data-ws="import">Open a workspace file</button><input type="file" accept=".piperef" hidden></div>
+     ${active() ? (list.length ? `<ul>${list.map(w => `<li><span><b>${esc(w.name)}</b> <small>· ${fmtD(w.saved)}</small></span><button type="button" data-open="${w.id}">Open</button><button type="button" data-dl="${w.id}">Download</button><button type="button" data-del="${w.id}">Delete</button></li>`).join('')}</ul>` : '<p class="ws-m">Nothing saved yet. Saved workspaces stay in this browser; download one to move it to another computer.</p>')
+      : '<p class="ws-m">Save your drawings and work here and reopen them later, or download them as a file. Part of Pipe Ref Pro.</p>'}`;
+  };
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (!gate('Saving workspaces')) return;
+    try {
+      if (b.dataset.ws === 'save') {
+        if (opts.canSave && !opts.canSave()) { alert('Open a file first, then save the workspace.'); return; }
+        const w = await opts.get(); if (!w) return;
+        const name = prompt('Name this workspace', w.name || opts.title); if (!name) return;
+        await wsPut({ id: Date.now().toString(36), tool: opts.tool, name: name.slice(0, 80), saved: Date.now(), files: w.files, state: w.state }); paint();
+      } else if (b.dataset.ws === 'import') el.querySelector('input[type=file]').click();
+      else if (b.dataset.open) { const w = (await wsList(opts.tool)).find(x => x.id === b.dataset.open); if (w) await opts.set(w); }
+      else if (b.dataset.dl) {
+        const w = (await wsList(opts.tool)).find(x => x.id === b.dataset.dl); if (!w) return;
+        save(zip([{ name: 'workspace.json', data: JSON.stringify({ app: 'piperef', tool: w.tool, name: w.name, saved: w.saved, state: w.state, files: w.files.map(f => ({ name: f.name, type: f.type })) }) }, ...w.files.map((f, i) => ({ name: `files/${i}`, data: f.data }))]), w.name.replace(/[^\w\- ]+/g, '_') + '.piperef');
+      } else if (b.dataset.del) { if (confirm('Delete this saved workspace from this browser?')) { await wsDel(b.dataset.del); paint(); } }
+    } catch (err) { alert('Something went wrong: ' + (err.message || err)); }
+  });
+  el.addEventListener('change', async e => {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+    try {
+      const z = await unzip(await f.arrayBuffer()), m = JSON.parse(new TextDecoder().decode(z['workspace.json'] || new Uint8Array()));
+      if (m.app !== 'piperef' || m.tool !== opts.tool) throw new Error('This file is not a workspace for this tool.');
+      const w = { id: Date.now().toString(36), tool: m.tool, name: m.name || f.name, saved: Date.now(), state: m.state, files: m.files.map((x, i) => ({ ...x, data: z[`files/${i}`] })) };
+      await wsPut(w); paint(); await opts.set(w);
+    } catch (err) { alert(err.message || 'This workspace file could not be opened.'); }
+  });
+  paint(); return { paint };
+}
