@@ -37,7 +37,12 @@ function flash(el){el.classList.remove('copied');void el.offsetWidth;el.classLis
 const menuBtn=$('#menuBtn'),scrim=$('#scrim');
 function setNav(open){document.body.classList.toggle('nav-open',open);if(menuBtn)menuBtn.setAttribute('aria-expanded',open);if(scrim)scrim.hidden=!open;
  if(open){const a=$('#tabs [aria-current="page"]')||$('#tabs a');a&&a.focus();}}
-menuBtn&&menuBtn.addEventListener('click',()=>setNav(!document.body.classList.contains('nav-open')));
+/* desktop: the menu can be closed and reopened; the choice is remembered */
+const wide=()=>matchMedia('(min-width:961px)').matches;
+function setSide(off){document.body.classList.toggle('side-off',off);try{localStorage.setItem('piperef-side-off',off?'1':'0');}catch(e){}if(menuBtn)menuBtn.setAttribute('aria-expanded',!off);}
+try{if(localStorage.getItem('piperef-side-off')==='1')document.body.classList.add('side-off');}catch(e){}
+menuBtn&&menuBtn.addEventListener('click',()=>{if(wide())setSide(!document.body.classList.contains('side-off'));else setNav(!document.body.classList.contains('nav-open'));});
+const sideX=$('#sideClose');sideX&&sideX.addEventListener('click',()=>{if(wide()){setSide(true);menuBtn&&menuBtn.focus();}else{setNav(false);menuBtn&&menuBtn.focus();}});
 scrim&&scrim.addEventListener('click',()=>{setNav(false);menuBtn.focus();});
 matchMedia('(min-width:961px)').addEventListener('change',e=>{if(e.matches)setNav(false);});
 
