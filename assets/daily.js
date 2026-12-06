@@ -1,5 +1,5 @@
 /* Daily piping challenge on the homepage. Same question for everyone on a given date; streak kept in this browser only. */
-import {START,Q} from './challenges.js?v=20261206o';
+import {START,Q} from './challenges.js?v=20261206p';
 const N=Q.length,KEY='piperef-daily';
 const [y0,m0,d0]=START.split('-').map(Number);
 const t=new Date(),dayN=Math.floor((Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())-Date.UTC(y0,m0-1,d0))/864e5);
@@ -51,7 +51,12 @@ export function mount(root){
   }
   card.addEventListener('click',e=>{const sh=e.target.closest('[data-share]');if(sh){const st=load(),pk=(st.ans||{})[dayN];if(pk===undefined)return;const txt=shareText(st,q,pk===q.a),m=card.querySelector('.dc-shmsg');
       const copy=()=>navigator.clipboard?navigator.clipboard.writeText(txt).then(()=>true,()=>false):Promise.resolve(false);
-      if(sh.dataset.share==='li'){copy().then(c=>{if(m)m.textContent=c?'Post text copied. If LinkedIn opens empty, paste it with Ctrl+V.':'';});window.open('https://www.linkedin.com/feed/?shareActive=true&text='+encodeURIComponent(txt),'_blank','noopener');}
+      if(sh.dataset.share==='li'){
+        /* LinkedIn no longer takes post text in a link. On phones the share sheet passes the text to the LinkedIn app;
+           on computers the text is copied and LinkedIn opens with the Pipe Ref link attached, ready for Ctrl+V. */
+        if(navigator.share&&matchMedia('(pointer:coarse)').matches){navigator.share({text:txt}).catch(()=>{});return;}
+        const w=window.open('https://www.linkedin.com/sharing/share-offsite/?url='+encodeURIComponent('https://piperef.net/?utm_source=linkedin&utm_medium=share&utm_campaign=daily'),'_blank','noopener');
+        copy().then(c=>{if(m)m.innerHTML=c?'<b>Your post is copied.</b> In LinkedIn, click in the post box and press <b>Ctrl+V</b> (Mac: ⌘+V), then Post.':'Copy the text below, then paste it in LinkedIn.';if(!c&&m&&!card.querySelector('.dc-txt'))m.insertAdjacentHTML('afterend','<textarea class="dc-txt" rows="8" readonly>'+esc(txt)+'</textarea>');});}
       else copy().then(c=>{if(m)m.textContent=c?'Post copied. Paste it on LinkedIn or anywhere you like.':'Could not copy here: select and copy the text below.';if(!c&&m)m.insertAdjacentHTML('afterend','<textarea class="dc-txt" rows="8" readonly>'+esc(txt)+'</textarea>');});
       try{window.dataLayer&&window.dataLayer.push({event:'daily_share',method:sh.dataset.share});}catch(_){}return;}
     if(e.target.closest('.dc-fold')){open=true;render();return;}if(e.target.closest('.dc-hide')){open=false;render();return;}const b=e.target.closest('.dc-opt');if(!b||b.disabled)return;
