@@ -1,5 +1,5 @@
 /* Pipe Ref Pro page: plans, Razorpay checkout, Pro key entry, member downloads. */
-import * as PRO from './procore.js?v=20261206b';
+import * as PRO from './procore.js?v=20261206c';
 const P = document.getElementById('p-pro');
 const API = 'https://shop.piperef.net/api/pro';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -112,14 +112,18 @@ function buy(plan) {
       const r = await fetch(API + '/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan, name: f.get('n'), email: f.get('e') }) }), o = await r.json();
       if (!r.ok) throw new Error(o.message || 'Payment could not be started.');
       await loadRzp();
+      const sheet = !!dlg?.open, ctx = { ...CTX }, back = () => { if (sheet) openSheet(ctx); else render(); };
+      d.close(); if (sheet) dlg.close();   /* Razorpay's window must not sit under a modal dialog */
       const rz = new window.Razorpay({ key: o.key, amount: o.amount, currency: o.currency, order_id: o.order_id, name: 'Pipe Ref', description: o.title, prefill: { name: f.get('n'), email: f.get('e') }, theme: { color: '#0A1B45' },
-        modal: { ondismiss: () => { b.disabled = false; m.textContent = 'Payment cancelled.'; } },
-        handler: async resp => { m.textContent = 'Confirming payment…';
+        modal: { ondismiss: back },
+        handler: async resp => {
           try { const v = await fetch(API + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ order_id: resp.razorpay_order_id, payment_id: resp.razorpay_payment_id, signature: resp.razorpay_signature }) }), j = await v.json();
             if (!v.ok) throw new Error(j.message || 'Payment could not be verified.');
-            PRO.setKey({ key: j.key, exp: j.exp, plan: j.plan, email: j.email }); d.close(); render(); (dlg?.open ? dlg : window).scrollTo({ top: 0, behavior: 'smooth' }); document.dispatchEvent(new Event('pro-change'));
+            PRO.setKey({ key: j.key, exp: j.exp, plan: j.plan, email: j.email }); document.dispatchEvent(new Event('pro-change')); back();
+            (dlg?.open ? dlg : window).scrollTo({ top: 0, behavior: 'smooth' });
             const n = P.querySelector('.pp-me .pp-msg'); if (n) n.insertAdjacentHTML('beforebegin', `<p class="pp-msg ok"><b>Payment received. Thank you!</b> ${j.mailed ? 'Your key has also been emailed to you.' : 'Copy your key and keep it safe.'}</p>`);
-          } catch (err) { m.className = 'pp-msg err'; m.textContent = err.message + ` Payment ID: ${resp.razorpay_payment_id}`; } } });
+          } catch (err) { back(); alert(err.message + ' Payment ID: ' + resp.razorpay_payment_id + '. Write to contact.piperef@gmail.com with this ID and we will activate Pro.'); } } });
+      rz.on('payment.failed', r => { alert('Payment failed: ' + (r.error?.description || 'please try again.')); });
       rz.open();
     } catch (err) { b.disabled = false; m.className = 'pp-msg err'; m.textContent = err.message; }
   };
