@@ -1,10 +1,11 @@
 /* P&ID take-off: load a PDF P&ID, teach each symbol once, find them all, trace the lines and count per line number.
    Everything runs in the browser; the PDF never leaves the computer. Engine in pidcore.js, PDF reading by pdf.js (Apache-2.0). */
-import {extract,makeTemplate,findAll,guessPipeW,trace} from './pidcore.js?v=20261206l';
-import * as PRO from './procore.js?v=20261206l';
-import {xlsx,save as saveFile} from './xlsxw.js?v=20261206l';
+import {extract,makeTemplate,findAll,guessPipeW,trace} from './pidcore.js?v=20261206n';
+import * as PRO from './procore.js?v=20261206n';
+import {xlsx,save as saveFile} from './xlsxw.js?v=20261206n';
+import {parsePDF as isoPDF,parsePCF as isoPCF} from './imcore.js?v=20261206n';
 const P=document.getElementById('p-pidto');
-const V='20261206l';
+const V='20261206n';
 if(!document.getElementById('pt-css')){const st=document.createElement('style');st.id='pt-css';st.textContent=`
 #p-pidto .pt-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
 #p-pidto .pt-note svg{flex:none;width:18px;height:18px;margin-top:1px;stroke:#147A4A;fill:none;stroke-width:2}
@@ -78,6 +79,7 @@ if(!document.getElementById('pt-css')){const st=document.createElement('style');
 #p-pidto .pt-prog{height:4px;border-radius:2px;background:var(--rule);overflow:hidden;margin:8px 0 0}#p-pidto .pt-prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
 [data-theme=dark] #p-pidto .pt-view{background:#0F1A2B}
 @media (max-width:980px){#p-pidto .pt-sep{display:none}#p-pidto .pt-main{grid-template-columns:1fr}#p-pidto .pt-view{height:62vh}}
+#p-pidto .ck-t td,#p-pidto .ck-t th{text-align:left!important;vertical-align:top}#p-pidto .ck-t td:nth-child(4){min-width:280px}
 `;document.head.appendChild(st);}
 
 /* ------------------------------------------------------------ settings and storage */
@@ -128,6 +130,7 @@ function shell(){
  </div>
  <div id="ptWS"></div>
  <section class="pt-res" id="ptRes"></section>
+ <section class="pt-res" id="ptChk"></section>
  <section class="pt-help"><h2>How it works</h2><ol>
   <li><b>Open the P&amp;ID</b> as a PDF. Open the next sheet any time; your taught symbols stay. Vector PDFs exported from CAD work; scanned images do not, because the tool reads the drawn lines and text.</li>
   <li><b>Teach each symbol once.</b> Choose <i>Teach a symbol</i>, draw a box tightly around one gate valve, give it a name and type, and save. Repeat for each symbol type. The legend sheet is the quickest place to do this. The library stays on the page while you open more PDFs, and is cleared when you reload. Export it to keep it or share it with your team, and import it next time.</li>
@@ -243,7 +246,7 @@ function est(r){const nps=npsOf(r.tag),small=S.sw&&nps&&NPSN(nps)<=1.5;let fl=0,
  Object.entries(r.k).forEach(([k,c])=>{const f=small&&k!=='flange'&&k!=='blind'?0:(FLG[k]||0);fl+=f*c;if(f)items+=c;});fl+=r.eq;
  const L=+(S.len[r.tag]||0);const elb=L?Math.ceil(L/Math.max(1,+S.elb||6)):null;const sp=L?Math.ceil(L/Math.max(1,+S.spool||6))+items:null;return {nps,fl,elb,sp,L};}
 function results(){const R=P.querySelector('#ptRes');if(!R)return;const rows=merged();
- if(!rows.length){R.innerHTML=doc&&S.lib.length?`<h2>Lines and counts</h2><p>Press <b>Find on all pages</b> to count the symbols and trace the lines.</p>`:'';return;}
+ if(!rows.length){chkRender();R.innerHTML=doc&&S.lib.length?`<h2>Lines and counts</h2><p>Press <b>Find on all pages</b> to count the symbols and trace the lines.</p>`:'';return;}
  const kinds=KINDS.map(k=>k[0]).filter(k=>rows.some(r=>r.k[k]));
  const T={k:{},tee:0,eq:0,open:0,fl:0,elb:0,sp:0,L:0};
  const body=rows.map(r=>{const e=est(r);kinds.forEach(k=>T.k[k]=(T.k[k]||0)+(r.k[k]||0));T.tee+=r.tee+r.cross;T.eq+=r.eq;T.open+=r.open;T.fl+=e.fl;T.elb+=e.elb||0;T.sp+=e.sp||0;T.L+=e.L||0;
@@ -262,7 +265,7 @@ function results(){const R=P.querySelector('#ptRes');if(!R)return;const rows=mer
  R.querySelectorAll('[data-len]').forEach(i=>i.onchange=()=>{const v=i.value===''?undefined:+i.value;if(v==null)delete S.len[i.dataset.len];else S.len[i.dataset.len]=v;sv('pidto_len',S.len);results();});
  const on=(id,k,key,f=v=>v)=>{const e=R.querySelector('#'+id);e.onchange=()=>{S[k]=f(e.type==='checkbox'?e.checked:e.value);sv(key,S[k]);results();};};
  on('ptElb','elb','pidto_elb',Number);on('ptSp','spool','pidto_spool',Number);on('ptCls','cls','pidto_cls');on('ptSch','sch','pidto_sch');on('ptSw','sw','pidto_sw');
- R.querySelector('#ptCsv').onclick=()=>csv(rows,kinds);R.querySelector('#ptXlsx').onclick=()=>{if(PRO.gate('Excel download'))excel(rows,kinds);};R.querySelector('#ptMto').onclick=()=>toMto(rows);}
+ chkRender();R.querySelector('#ptCsv').onclick=()=>csv(rows,kinds);R.querySelector('#ptXlsx').onclick=()=>{if(PRO.gate('Excel download'))excel(rows,kinds);};R.querySelector('#ptMto').onclick=()=>toMto(rows);}
 function csv(rows,kinds){const h=['Line','NPS',...kinds.map(k=>KN[k]),'Tees','Equipment ends','Open ends','Flanges (est.)','Length m','Elbows (est.)','Spools (est.)','Pages'];
  const L=[`# P&ID take-off from ${fileName||'drawing'} (piperef.net). Estimates: elbows 1 per ${S.elb} m, spools ${S.spool} m.`,h.join(',')].concat(rows.map(r=>{const e=est(r);return [r.tag,e.nps,...kinds.map(k=>r.k[k]||0),r.tee+r.cross,r.eq,r.open,e.fl,e.L||'',e.elb??'',e.sp??'',[...r.pages].join(' ')].map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',');}));
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+L.join('\n')],{type:'text/csv'}));a.download=(fileName.replace(/\.pdf$/i,'')||'pid')+'-takeoff.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
@@ -296,6 +299,80 @@ async function autoSample(){const d=await pageData(2);pages[2].skip=true;const k
 shell();
 window.renderPIDTO=()=>{if(doc&&pages[pg])draw();};
 
+
+/* ============================================================ Iso vs P&ID check (Pipe Ref Pro)
+   Matches each isometric to its P&ID line, then compares size, piping class, valves by type and tagged items. */
+const CK={isos:[],busy:false};
+const VK=[['cv',/CONTROL\s*VALVE|\bCV\b/],['psv',/RELIEF|SAFETY\s*VALVE|\bPSV\b|\bPRV\b/],['gate',/\bGATE\b/],['globe',/\bGLOBE\b/],['check',/\bCHECK\b|\bNRV\b|NON[- ]?RETURN/],['ball',/\bBALL\b/],['butterfly',/BUTTERFLY|\bBFV\b/],['plug',/\bPLUG\s*VALVE|\bPLUG\b.*\bVALVE/],['cv',/CONTROL\s*VALVE|\bCV\b/],['psv',/RELIEF|SAFETY\s*VALVE|\bPSV\b|\bPRV\b/],['strainer',/STRAINER/],['blind',/SPECTACLE|SPACER|SPADE|FIGURE[- ]?8/],['reducer',/REDUCER|SWAGE/]];
+const isoKind=d=>{const u=(d||'').toUpperCase();for(const [k,rx] of VK)if(rx.test(u)&&(k==='strainer'||k==='blind'||k==='reducer'||/VALVE|\bVLV\b|\bCV\b|\bPSV\b|\bPRV\b|\bNRV\b|\bBFV\b/.test(u)))return k;return null;};
+const TAGP='FCV|PCV|LCV|TCV|HCV|FV|PV|LV|TV|XV|HV|SDV|BDV|ESDV|MOV|PSV|PRV|TSV|VRV|RV|BV|ROV|FE|FT|FO|RO|FIT|FI|FQ|FG|PI|PIT|PG|TI|TE|TW|TT|LG|LT|LI|AE|AT|SG|DPT|PDT|PDI|DPI';
+const TAGRX=new RegExp(`\\b(?:${TAGP})\\s*[- ]?\\s*\\d{2,6}[A-Z]?\\b`,'g');
+const normTag=t=>t.toUpperCase().replace(/[\s-]+/g,'');
+const showTag=t=>t.replace(/^([A-Z]+)(\d)/,'$1-$2');
+const tok=t=>String(t||'').toUpperCase().replace(/["”″]/g,' ').split(/[^A-Z0-9.\/]+/).filter(Boolean);
+const sizeN=t=>{const m=/^\s*(\d+(?:[-\s]\d+\/\d+)?|\d+\/\d+|\d+(?:\.\d+)?)\s*(?:"|”|″|IN\b|NB\b)/i.exec(t||'');if(!m)return null;return NPSN(m[1].replace(' ','-'));};
+function pidTags(){ /* instrument tags on the P&ID, joined when the letters and number sit one above the other in a bubble, and given to the nearest traced line */
+ const out=new Map();
+ Object.values(pages).forEach(st=>{if(!st||!st.tr||st.skip)return;const d=st.data,tr=st.tr,T=d.texts||[];
+  const cand=[];T.forEach(t=>{TAGRX.lastIndex=0;let m;while((m=TAGRX.exec(t.s)))cand.push({tag:normTag(m[0]),x:t.cx,y:t.cy});});
+  const pre=new RegExp(`^(?:${TAGP})$`);T.forEach(a=>{if(!pre.test(a.s.trim().toUpperCase()))return;const b=T.find(o=>o!==a&&/^\d{2,6}[A-Z]?$/.test(o.s.trim())&&Math.abs(o.cx-a.cx)<12&&o.cy>a.cy&&o.cy-a.cy<16);if(b)cand.push({tag:normTag(a.s+b.s),x:(a.cx+b.cx)/2,y:(a.cy+b.cy)/2});});
+  const segD=(x,y,A,B)=>{const L=Math.hypot(B.x-A.x,B.y-A.y)||1;let t=((x-A.x)*(B.x-A.x)+(y-A.y)*(B.y-A.y))/(L*L);t=Math.max(0,Math.min(1,t));return Math.hypot(A.x+t*(B.x-A.x)-x,A.y+t*(B.y-A.y)-y);};
+  for(const c of cand){let bd=1e9,bt=null;tr.chains.forEach(ch=>{if(!ch.tag)return;for(const ei of ch.edges){const e=tr.edges[ei];const dd=segD(c.x,c.y,tr.nodes[e.a],tr.nodes[e.b]);if(dd<bd){bd=dd;bt=ch.tag;}}});
+   if(bt&&bd<45){if(!out.has(bt))out.set(bt,new Set());out.get(bt).add(c.tag);}
+   if(!out.has('*'))out.set('*',new Set());out.get('*').add(c.tag);}});
+ return out;}
+function matchLine(isoLine,lines){const it=tok(isoLine);let best=null,bs=0;
+ for(const r of lines){if(r.tag.startsWith('('))continue;const pt=tok(r.tag);const shared=pt.filter(x=>it.includes(x));if(!shared.some(x=>/\d{3,}/.test(x)))continue;const sc=shared.reduce((a,x)=>a+x.length,0);if(sc>bs){bs=sc;best=r;}}
+ return best;}
+function chkCompute(){const lines=merged(),tags=pidTags(),taught=new Set(S.lib.map(t=>t.kind)),all=tags.get('*')||new Set();
+ return CK.isos.map(iso=>{const r=matchLine(iso.line,lines),o={iso,pid:r,issues:[],ok:[]};
+  if(!r){o.issues.push('No matching line number found on this P&ID.');return o;}
+  /* size */
+  const ps=sizeN(r.tag),is=sizeN(iso.line)??(Math.max(0,...iso.rows.filter(x=>x.cat==='Pipe').map(x=>NPSN(String(x.size).split(' x ')[0])||0))||null);
+  if(ps&&is){if(Math.abs(ps-is)>0.01)o.issues.push(`Size: P&ID ${fmtN(ps)}" but iso ${fmtN(is)}"`);else o.ok.push(`Size ${fmtN(ps)}"`);}
+  /* class: tokens after the sequence number */
+  const pt=tok(r.tag),itk=tok(iso.line),seqP=pt.findIndex(x=>/\d{3,}/.test(x)&&itk.includes(x)),seqI=itk.indexOf(pt[seqP]);
+  const tailP=pt.slice(seqP+1),tailI=itk.slice(seqI+1);
+  if(tailP.length&&tailI.length){const diff=tailP.filter(x=>!tailI.includes(x)).concat(tailI.filter(x=>!tailP.includes(x)));if(diff.length)o.issues.push(`Class / suffix: P&ID ${tailP.join('-')} but iso ${tailI.join('-')}`);else o.ok.push(`Class ${tailP.join('-')}`);}
+  /* valves and inline items by type */
+  const ic={};iso.rows.forEach(x=>{const k=isoKind(x.desc);if(k)ic[k]=(ic[k]||0)+Math.round(x.qty);});
+  const vd=[];new Set([...Object.keys(ic),...Object.keys(r.k)]).forEach(k=>{if(k==='other'||k==='flange')return;const a=r.k[k]||0,b=ic[k]||0;
+   if(!taught.has(k)){if(b)o.ok.push(`${KN[k]}: ${b} on iso (symbol not taught, not checked)`);return;}
+   if(a!==b)vd.push(`${KN[k]}: P&ID ${a}, iso ${b}`);});
+  if(vd.length)o.issues.push(...vd);else o.ok.push('Valves and inline items match');
+  /* tagged items */
+  const pT=tags.get(r.tag)||new Set(),iT=new Set();TAGRX.lastIndex=0;let m;while((m=TAGRX.exec((iso.text||'').toUpperCase())))iT.add(normTag(m[0]));
+  const miss=[...pT].filter(t=>!iT.has(t)),extra=[...iT].filter(t=>!pT.has(t)),notOn=extra.filter(t=>!all.has(t));
+  if(miss.length)o.issues.push(`Tags on the P&ID line but not on the iso: ${miss.map(showTag).join(', ')}`);
+  if(notOn.length)o.issues.push(`Tags on the iso but not on this P&ID: ${notOn.map(showTag).join(', ')}`);
+  if(!miss.length&&!notOn.length&&(pT.size||iT.size))o.ok.push(`Tags match (${new Set([...pT,...iT]).size})`);
+  return o;});}
+const fmtN=n=>{const w=Math.floor(n),f=n-w,fr={0.25:'1/4',0.5:'1/2',0.75:'3/4'}[Math.round(f*100)/100];return fr?(w?w+'-'+fr:fr):String(Math.round(n*100)/100);};
+function chkRender(){const C=P.querySelector('#ptChk');if(!C)return;const rows=merged();
+ if(!rows.length){C.innerHTML='';return;}
+ const res=CK.isos.length?chkCompute():[];const bad=res.filter(r=>r.issues.length).length;
+ C.innerHTML=`<h2>Check isometrics against this P&amp;ID ${PRO.tag()}</h2>
+  <p>Drop the isometrics for these lines (PDF or PCF). Each iso is matched to its P&amp;ID line, then size, piping class, valves by type and tagged items (control valves, PSVs, flow elements, instruments) are compared.</p>
+  <label class="pt-drop" id="ckDrop" style="display:grid;place-items:center;gap:4px;padding:18px;border:2px dashed var(--rule-strong);border-radius:14px;cursor:pointer;text-align:center;background:var(--sheet)"><b>Drop isometric PDFs or PCF files</b><small style="color:var(--muted)">Many at once. They stay in your browser.</small><input type="file" multiple accept=".pdf,.pcf,.txt" hidden></label>
+  ${/^sample/i.test(fileName)?'<div class="pt-bar"><button class="pt-b" id="ckSample" type="button">Check the sample isometrics</button></div>':''}
+  ${CK.busy?'<p class="pt-msg">Reading the isometrics…</p>':''}
+  ${res.length?`<p style="margin:12px 0 6px"><b>${res.length} isometric${res.length>1?'s':''} checked:</b> ${bad?`<span style="color:#B42318">${bad} with findings</span>`:'<span style="color:#147A4A">no findings</span>'}.</p>
+  <div class="pt-tw"><table class="pt-t ck-t"><thead><tr><th>Isometric</th><th>Iso line</th><th>P&amp;ID line</th><th>Findings</th><th>Matches</th></tr></thead><tbody>${res.map(r=>`<tr${r.issues.length?' style="background:#FEF3F2"':''}><td>${esc(r.iso.name)}</td><td>${esc(r.iso.line)}</td><td>${r.pid?esc(r.pid.tag):'–'}</td>
+   <td>${r.issues.length?'<ul style="margin:0;padding-left:16px;color:#B42318">'+r.issues.map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':(r.iso.note?`<span style="color:#B42318">${esc(r.iso.note)}</span>`:'<span style="color:#147A4A">None</span>')}</td>
+   <td><small style="color:var(--muted)">${r.ok.map(esc).join(' · ')}</small></td></tr>`).join('')}</tbody></table></div>
+  <div class="pt-bar"><button class="pt-b" id="ckXlsx" type="button">Download check (Excel)${PRO.tag()}</button><button class="pt-b" id="ckClr" type="button">Clear isometrics</button></div>
+  <p style="font-size:13px;color:var(--muted)">Valves are compared only for symbols you taught on this P&amp;ID. Tags are read from text; tags drawn as lines (SHX fonts) cannot be read.</p>`:''}`;
+ const dz=C.querySelector('#ckDrop'),inp=dz.querySelector('input');
+ const take=fl=>{if(!PRO.gate('Checking isometrics against the P&ID'))return;chkAdd([...fl]);};
+ inp.onchange=()=>{take(inp.files);inp.value='';};dz.ondragover=e=>{e.preventDefault();};dz.ondrop=e=>{e.preventDefault();take(e.dataTransfer.files);};
+ const x=C.querySelector('#ckXlsx');if(x)x.onclick=()=>{if(!PRO.gate('Excel download'))return;saveFile(xlsx([{name:'Iso vs P&ID',title:'Isometrics checked against the P&ID',rows:[['Isometric','Iso line','P&ID line','Result','Findings','Matches'],...res.map(r=>[r.iso.name,r.iso.line,r.pid?r.pid.tag:'',r.issues.length?'Check':'OK',r.issues.join('\n')||r.iso.note||'',r.ok.join('\n')])]}],{title:'Iso vs P&ID check'}),(fileName||'pid').replace(/\.pdf$/i,'')+'_iso-check.xlsx');};
+ const cs=C.querySelector('#ckSample');if(cs)cs.onclick=async()=>{if(!PRO.gate('Checking isometrics against the P&ID'))return;const n=['sample-check-4-P-1004.pdf','sample-check-6-P-1002.pdf','sample-check-3-P-1005.pdf'];CK.isos=[];chkAdd(await Promise.all(n.map(async x=>new File([await (await fetch(new URL('./samples/'+x+'?v='+V,import.meta.url))).blob()],x))));};
+ const c2=C.querySelector('#ckClr');if(c2)c2.onclick=()=>{CK.isos=[];chkRender();};}
+async function chkAdd(list){CK.busy=true;chkRender();
+ for(const f of list){const ext=(f.name.split('.').pop()||'').toLowerCase();if(!['pdf','pcf','txt'].includes(ext))continue;
+  try{const r=ext==='pdf'?await isoPDF(new Uint8Array(await f.arrayBuffer()),f.name,await lib()):isoPCF(await f.text(),f.name);CK.isos.push({name:f.name,...r});}
+  catch(e){console.error(e);CK.isos.push({name:f.name,line:'',rows:[],text:'',note:'This file could not be read.'});}}
+ CK.busy=false;chkRender();}
 function excel(rows,kinds){const h=['Line','NPS',...kinds.map(k=>KN[k]),'Tees','Equipment ends','Open ends','Flanges (est.)','Length (m)','Elbows (est.)','Spools (est.)','Pages'];
  const body=rows.map(r=>{const e=est(r);return [r.tag,e.nps,...kinds.map(k=>r.k[k]||0),r.tee+r.cross,r.eq,r.open,e.fl,e.L||null,e.elb??null,e.sp??null,[...r.pages].join(' ')];});
  const tot=['Total','',...kinds.map((k,i)=>body.reduce((a,r)=>a+(+r[2+i]||0),0)),...[0,1,2,3,4,5,6].map(j=>{const c=2+kinds.length+j;return body.reduce((a,r)=>a+(typeof r[c]==='number'?r[c]:0),0)||null;}),''];

@@ -1,5 +1,5 @@
 /* Iso MTO core: read isometric material lists from PDF text (pdf.js) and PCF components. Shared by the Iso MTO extractor and iso compare. */
-const V = '20261206l';
+const V = '20261206n';
 let pdfjs = null;
 const BASE = new URL('./', import.meta.url).href;
 async function lib() { if (pdfjs) return pdfjs; pdfjs = await import(BASE + `pdfjs/pdf.min.mjs?v=${V}`); pdfjs.GlobalWorkerOptions.workerSrc = new URL(`./pdfjs/pdf.worker.min.mjs?v=${V}`, import.meta.url).href; return pdfjs; }
@@ -54,7 +54,7 @@ function parsePCF(text, file) {
     else if (c.qty) qty = c.qty;
     rows.push({file, line: line || file, sf: c.sf || (fieldByCat(cat) ? 'Field' : 'Shop'), sfSrc: c.sf ? 'file' : 'assumed', cat, desc, size, code: c.code, qty, unit});
   }
-  return {rows, line: line || file, kind: 'PCF', note: comps.length ? '' : 'No components found in this PCF.'};
+  return {rows, line: line || file, kind: 'PCF', text, note: comps.length ? '' : 'No components found in this PCF.'};
 }
 
 /* ------------------------------------------------------------ PDF (printed material list) */
@@ -115,7 +115,7 @@ async function parsePDF(buf, file, useLib) {
     if (r.cat === 'Pipe' && r.unit !== 'm') { r.unit = 'm'; if (r.qty > 60) r.qty /= 1000; }
     if (!r.sf) r.sf = fieldByCat(r.cat) ? 'Field' : 'Shop'; delete r.sec; });
   const note = !textAll.trim() ? 'No text in this PDF: it looks like a scan, so the material list cannot be read.' : !tables ? 'No material list found (looked for a table with DESCRIPTION and QTY columns).' : !rows.length ? 'Material list found but no rows could be read.' : '';
-  return {rows, line, kind: 'PDF', note};
+  return {rows, line, kind: 'PDF', text: textAll, note};
 }
 
 const ORDER = ['Pipe', 'Fittings', 'Flanges', 'Valves', 'Gaskets', 'Bolts', 'Inline items', 'Supports', 'Other'];
