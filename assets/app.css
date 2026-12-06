@@ -1318,3 +1318,6 @@ body[data-page^="gd_"] .top-ctrls>.tc,body[data-page="guides"] .top-ctrls>.tc{di
 .side-x svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .side-x:hover{background:var(--paper-2);color:var(--ink);border-color:var(--rule)}.side-x:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (min-width:961px){body.side-off .app{grid-template-columns:1fr}body.side-off .side{display:none}body.side-off .menu{display:inline-grid}}
+.top-brand svg{width:28px;height:28px;border-radius:7px;flex:none}
+.top-brand{align-items:center;gap:8px}
+@media (min-width:961px){body.side-off .top-brand{display:inline-flex!important;margin-right:10px;font-size:16px;font-weight:700}}
