@@ -1,5 +1,5 @@
 /* Daily piping challenge on the homepage. Same question for everyone on a given date; streak kept in this browser only. */
-import {START,Q} from './challenges.js?v=20261206p';
+import {START,Q} from './challenges.js?v=20261207c';
 const N=Q.length,KEY='piperef-daily';
 const [y0,m0,d0]=START.split('-').map(Number);
 const t=new Date(),dayN=Math.floor((Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())-Date.UTC(y0,m0-1,d0))/864e5);
@@ -7,7 +7,12 @@ const qi=n=>((n%N)+N)%N;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}}
 function save(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
-function streakNow(s){return (s.last===dayN||s.last===dayN-1)?(s.streak||0):0}
+/* Streak with 3 chances: each missed day uses one chance and the streak carries on.
+   Miss more days than chances left and the streak starts again at 1 (with 3 fresh chances). */
+const CH=3;
+const missedSince=s=>s.last==null?0:Math.max(0,dayN-s.last-1);
+function chancesLeft(s){const c=s.ch==null?CH:s.ch;return s.last===dayN?c:Math.max(0,c-missedSince(s));}
+function streakNow(s){if(s.last==null)return 0;if(s.last===dayN)return s.streak||0;const c=s.ch==null?CH:s.ch;return missedSince(s)>c?0:(s.streak||0);}
 /* ---- LinkedIn share: a different post and a different note from Pipe Ref for every person and every day ---- */
 const hash=str=>{let h=2166136261;for(const c of str){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
 const pickOf=(arr,seed)=>arr[seed%arr.length];
@@ -47,7 +52,7 @@ export function mount(root){
         <p class="dc-shmsg" aria-live="polite"></p></div>
        <p class="dc-next">Come back tomorrow for the next one.</p></div>`:'<p class="dc-hint">Pick an answer. No sign-up needed.</p>'}`;
     const st=streakNow(s);
-    if(stats)stats.innerHTML=`<div class="dc-stat"><span>Your streak</span><b>${st} ${st===1?'day':'days'}</b></div><div class="dc-stat"><span>Answered right</span><b>${s.correct||0} of ${s.played||0}</b></div>`;
+    const cl=chancesLeft(s);if(stats)stats.innerHTML=`<div class="dc-stat"><span>Your streak</span><b>${st} ${st===1?'day':'days'}</b></div><div class="dc-stat"><span>Answered right</span><b>${s.correct||0} of ${s.played||0}</b></div><div class="dc-stat" title="Each missed day uses one chance. Miss more and the streak starts again at 1."><span>Chances left</span><b class="dc-ch" aria-label="${cl} of 3 chances left">${'♥'.repeat(cl)}<i>${'♥'.repeat(CH-cl)}</i></b></div>`;
   }
   card.addEventListener('click',e=>{const sh=e.target.closest('[data-share]');if(sh){const st=load(),pk=(st.ans||{})[dayN];if(pk===undefined)return;const txt=shareText(st,q,pk===q.a),m=card.querySelector('.dc-shmsg');
       const copy=()=>navigator.clipboard?navigator.clipboard.writeText(txt).then(()=>true,()=>false):Promise.resolve(false);
@@ -61,7 +66,7 @@ export function mount(root){
       try{window.dataLayer&&window.dataLayer.push({event:'daily_share',method:sh.dataset.share});}catch(_){}return;}
     if(e.target.closest('.dc-fold')){open=true;render();return;}if(e.target.closest('.dc-hide')){open=false;render();return;}const b=e.target.closest('.dc-opt');if(!b||b.disabled)return;
     const s=load();s.ans=s.ans||{};if(s.ans[dayN]!==undefined)return;if(!s.uid)s.uid=Math.random().toString(36).slice(2,10);
-    const i=+b.dataset.i;s.streak=(s.last===dayN-1)?(s.streak||0)+1:1;s.last=dayN;s.played=(s.played||0)+1;if(i===q.a)s.correct=(s.correct||0)+1;
+    const i=+b.dataset.i;{/* a right answer adds a day; a wrong answer keeps the streak as it is (the day still counts as played, so no chance is used) */const c=s.ch==null?CH:s.ch,m=missedSince(s),add=i===q.a?1:0;if(s.last!=null&&m>c){s.streak=add;s.ch=CH;}else{s.streak=(s.streak||0)+add;s.ch=c-m;}}s.last=dayN;s.played=(s.played||0)+1;if(i===q.a)s.correct=(s.correct||0)+1;
     s.ans[dayN]=i;const ks=Object.keys(s.ans).map(Number).sort((a,b)=>b-a);ks.slice(14).forEach(k=>delete s.ans[k]);save(s);open=true;render();});
   render();
 }

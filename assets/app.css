@@ -1331,3 +1331,4 @@ button.dc-btn{border:0;cursor:pointer;font:inherit;font-weight:700;font-size:14p
 .dc-btn:focus-visible{outline:2px solid #FACC15;outline-offset:2px}
 .dc-shmsg{margin:8px 0 0;font-size:13px;color:#147A4A;min-height:1px}
 .dc-txt{width:100%;margin-top:8px;font:13px/1.5 inherit;border:1px solid #c7d0db;border-radius:8px;padding:8px}
+.dc-ch{letter-spacing:2px;color:#F04438}.dc-ch i{font-style:normal;color:rgba(255,255,255,.25)}
