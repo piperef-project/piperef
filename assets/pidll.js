@@ -3,11 +3,12 @@
    The user can set the project's line number format from one example; otherwise common formats are tried.
    Flags: no class, class or insulation differing between sheets, two sizes, a number used by two services,
    gaps in the numbering. Everything runs in the browser; files are never uploaded. PDF reading by pdf.js (Apache-2.0). */
-import * as PRO from './procore.js?v=20261207j';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261207j';
-import {lib, readPage, U, dwgNo} from './pidtext.js?v=20261207j';
+import * as PRO from './procore.js?v=20261207k';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261207k';
+import {lib, readPage, U, dwgNo} from './pidtext.js?v=20261207k';
+import * as PJ from './proj.js?v=20261207k';
 const P = document.getElementById('p-pidll');
-const V = '20261207j';
+const V = '20261207k';
 if (!document.getElementById('ll-css')) { const st = document.createElement('style'); st.id = 'll-css'; st.textContent = `
 #p-pidll [hidden]{display:none!important}
 #p-pidll .ll-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
@@ -177,7 +178,11 @@ function paintFormat() {
   const F = S.fmt; box.innerHTML = F.parts.map((p, i) => `${i ? `<span class="ll-sep" aria-hidden="true">${esc(F.seps[i - 1] === ' ' ? '␣' : F.seps[i - 1])}</span>` : ''}<div class="ll-part"><code>${esc(p)}</code><select data-pi="${i}" aria-label="What is ${esc(p)}">${TYPES.map(([k, l]) => `<option value="${k}" ${F.types[i] === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('');
   msgEl.className = 'll-fmsg' + (F.err ? ' warn' : ''); msgEl.textContent = F.err || 'Check what each part is. Only line numbers in this format are read.';
 }
-function setFormat(F, preset) { S.fmt = F; S.preset = preset; try { localStorage.setItem('piperef-ll-format', JSON.stringify(F ? {ex: F.ex, types: F.types, custom: preset === 'custom'} : null)); } catch {} paintFormat(); reparse(); paint(); }
+function setFormat(F, preset, fromProject) { S.fmt = F; S.preset = preset; const v = F ? {ex: F.ex, types: F.types, custom: preset === 'custom'} : null;
+  try { localStorage.setItem('piperef-ll-format', JSON.stringify(v)); } catch {} if (!fromProject) PJ.setSetting('llFormat', v || undefined).catch(() => {});
+  paintFormat(); reparse(); paint(); }
+/* the active project's line number format wins over this browser's last one */
+async function projFormat() { const v = await PJ.setting('llFormat').catch(() => undefined); if (v && v.ex && (!S.fmt || S.fmt.ex !== v.ex || S.fmt.types.join() !== (v.types || []).join())) setFormat(mkFormat(v.ex, v.types), v.custom ? 'custom' : v.ex, true); }
 function paint() {
   const F = P.querySelector('#llFiles'), R = P.querySelector('#llRes');
   F.innerHTML = S.files.length ? `<ul class="ll-files">${S.files.map((f, i) => { const n = new Set((f.hits || []).map(h => h.area + '|' + h.svc + '|' + h.num)).size, np = (f.pages || []).length, sh = `${np} sheet${np === 1 ? '' : 's'}`;
@@ -219,6 +224,7 @@ P.innerHTML = `<div class="phead"><div><h1>P&amp;ID line list extractor</h1><p>D
   <div class="ll-ex"><label for="llEx">Example line number</label><input type="text" id="llEx" placeholder='e.g. 6"-P-1001-A1A1-H' autocomplete="off" spellcheck="false"></div>
   <div class="ll-parts" id="llParts"></div><p class="ll-fmsg" id="llFmsg" role="status"></p></section>
  <section class="ll-card" aria-labelledby="llPh"><h2 id="llPh">2. Your P&amp;IDs</h2>
+  <div id="llProj"></div>
   <label class="ll-drop" id="llDrop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><b>Drop P&amp;ID PDFs here</b><small>Or tap to choose. Multi-sheet PDFs and many files at once are fine.</small><input type="file" multiple accept=".pdf,application/pdf" hidden></label>
   <div class="ll-bar"><button type="button" class="ll-b" id="llSample">Try the sample P&amp;IDs</button><button type="button" class="ll-b" id="llClear">Clear all</button></div>
   <div id="llFiles"></div></section>
@@ -231,10 +237,12 @@ P.innerHTML = `<div class="phead"><div><h1>P&amp;ID line list extractor</h1><p>D
  <li>Text drawn as lines (some AutoCAD SHX fonts) and scanned P&amp;IDs can't be read. Export the P&amp;IDs to PDF from SmartPlant, AutoCAD Plant 3D or AVEVA Diagrams with text kept as text.</li>
  <li>Next: count valves per line with <a href="pid-takeoff.html">P&amp;ID take-off</a>, or compare two revisions with <a href="pid-compare.html">P&amp;ID revision compare</a>.</li></ul>`;
 const drop = P.querySelector('#llDrop'), inp = drop.querySelector('input');
-inp.onchange = () => { add([...inp.files]); inp.value = ''; };
+const bar = PJ.mountBar(P.querySelector('#llProj'), {kind: 'pid', label: 'Load P&IDs from project', onLoad: fl => { S.files = []; paint(); add(fl); }});
+const take = fl => { bar.keep(fl); add(fl); };
+inp.onchange = () => { take([...inp.files]); inp.value = ''; };
 drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); add([...e.dataTransfer.files]); });
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); take([...e.dataTransfer.files]); });
 P.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.pre) { const k = b.dataset.pre;
     if (k === 'auto') setFormat(null, 'auto');
@@ -252,5 +260,6 @@ P.addEventListener('change', e => { const t = e.target;
   if (t.id === 'llOnly') { S.onlyFlags = t.checked; table(); }
   else if (t.id === 'llPer') { S.perSvc = t.checked; paint(); }
   else if (t.dataset.pi != null && S.fmt) { const ty = [...S.fmt.types]; ty[+t.dataset.pi] = t.value; setFormat(mkFormat(S.fmt.ex, ty), 'custom'); } });
-document.addEventListener('pro-change', paint);
-paintFormat();
+document.addEventListener('pro-change', () => { paint(); projFormat(); });
+document.addEventListener('proj-change', projFormat);
+paintFormat(); projFormat();

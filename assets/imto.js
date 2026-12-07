@@ -1,10 +1,11 @@
 /* Iso MTO extractor: read the material list (BOM) printed on isometric PDFs, or the components in PCF files,
    and build one combined MTO. Everything runs in the browser; files are never uploaded. PDF text by pdf.js (Apache-2.0). */
-import * as PRO from './procore.js?v=20261207j';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261207j';
-import {parsePDF, parsePCF, combine, ORDER} from './imcore.js?v=20261207j';
+import * as PRO from './procore.js?v=20261207k';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261207k';
+import {parsePDF, parsePCF, combine, ORDER} from './imcore.js?v=20261207k';
+import * as PJ from './proj.js?v=20261207k';
 const P = document.getElementById('p-imto');
-const V = '20261207j';
+const V = '20261207k';
 if (!document.getElementById('im-css')) { const st = document.createElement('style'); st.id = 'im-css'; st.textContent = `
 #p-imto .im-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
 #p-imto .im-note svg{flex:none;width:18px;height:18px;margin-top:1px;stroke:#147A4A;fill:none;stroke-width:2}
@@ -88,6 +89,7 @@ async function add(list) {
 
 P.innerHTML = `<div class="phead"><div><h1>Iso MTO extractor</h1><p>Drop isometric PDFs or PCF files and get one combined material take-off: pipe in metres, fittings, flanges, valves, gaskets, bolts and supports, by size and item code, split shop and field.</p></div></div>
  <div class="im-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span><b>Your isometrics are never uploaded.</b> Files are read in this browser tab only.</span></div>
+ <div id="imProj"></div>
  <label class="im-drop" id="imDrop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><b>Drop isometric PDFs or PCF files here</b><small>Or tap to choose. You can add many files at once: a whole line or a whole area.</small><input type="file" multiple accept=".pdf,.pcf,.txt,application/pdf" hidden></label>
  <div class="im-bar"><button type="button" class="im-b" id="imSample">Try the sample isometrics</button><button type="button" class="im-b" id="imClear">Clear all</button></div>
  <div id="imFiles"></div><div id="imRes"></div>
@@ -97,10 +99,12 @@ P.innerHTML = `<div class="phead"><div><h1>Iso MTO extractor</h1><p>Drop isometr
  <li>Scanned isometrics have no text, so their material list cannot be read.</li>
  <li>Quantities are what the isometrics say. Add your project allowances for pipe, gaskets and bolting before ordering.</li></ul>`;
 const drop = P.querySelector('#imDrop'), inp = drop.querySelector('input');
-inp.onchange = () => { add([...inp.files]); inp.value = ''; };
+const bar = PJ.mountBar(P.querySelector('#imProj'), {kind: 'iso', label: 'Load isometrics from project', onLoad: fl => { S.files = []; render(); add(fl); }});
+const take = fl => { bar.keep(fl); add(fl); };
+inp.onchange = () => { take([...inp.files]); inp.value = ''; };
 drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); add([...e.dataTransfer.files]); });
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); take([...e.dataTransfer.files]); });
 P.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.rm) { S.files.splice(+b.dataset.rm, 1); render(); }

@@ -1,11 +1,12 @@
 /* P&ID take-off: load a PDF P&ID, teach each symbol once, find them all, trace the lines and count per line number.
    Everything runs in the browser; the PDF never leaves the computer. Engine in pidcore.js, PDF reading by pdf.js (Apache-2.0). */
-import {extract,makeTemplate,findAll,guessPipeW,trace} from './pidcore.js?v=20261207j';
-import * as PRO from './procore.js?v=20261207j';
-import {xlsx,save as saveFile} from './xlsxw.js?v=20261207j';
-import {parsePDF as isoPDF,parsePCF as isoPCF} from './imcore.js?v=20261207j';
+import {extract,makeTemplate,findAll,guessPipeW,trace} from './pidcore.js?v=20261207k';
+import * as PRO from './procore.js?v=20261207k';
+import {xlsx,save as saveFile} from './xlsxw.js?v=20261207k';
+import {parsePDF as isoPDF,parsePCF as isoPCF} from './imcore.js?v=20261207k';
+import * as PJ from './proj.js?v=20261207k';
 const P=document.getElementById('p-pidto');
-const V='20261207j';
+const V='20261207k';
 if(!document.getElementById('pt-css')){const st=document.createElement('style');st.id='pt-css';st.textContent=`
 #p-pidto .pt-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
 #p-pidto .pt-note svg{flex:none;width:18px;height:18px;margin-top:1px;stroke:#147A4A;fill:none;stroke-width:2}
@@ -103,6 +104,7 @@ function shell(){
  P.innerHTML=`<div class="phead"><div><h1>P&amp;ID take-off</h1><p>Count valves, reducers, flanged joints, tees and line ends straight from a PDF P&amp;ID, line by line. Teach each symbol once by drawing a box around it; the tool finds the rest, follows every pipe and reads the line numbers. Then estimate elbows and spools and send it all to the MTO calculator.</p></div></div>
  <div class="pt-note">${IC.shield}<div><b>Your drawing stays on your computer.</b> The PDF is read in your browser and is never uploaded. Nothing is stored: the symbols you teach stay on this page until you reload it.</div></div>
  <ol class="pt-steps" id="ptSteps"><li>Open the P&amp;ID</li><li>Teach the symbols</li><li>Find and check</li><li>Lines and counts</li></ol>
+ <div id="ptProj"></div>
  <div class="pt-bar">
   <label class="pt-b pri" style="position:relative">${IC.open}Open PDF<input id="ptFile" type="file" accept="application/pdf,.pdf" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>
   <button class="pt-b" id="ptSample" type="button">Try the sample P&amp;ID</button>
@@ -121,7 +123,7 @@ function shell(){
    <div class="pt-card"><h3>Symbol library <small id="ptLibN"></small></h3><ul class="pt-lib" id="ptLib"></ul>
     <div class="pt-bar" style="margin:10px 0 0"><button class="pt-b pri" id="ptFind" type="button" disabled>${IC.find}Find on all pages</button></div>
     <div class="pt-prog" id="ptProg" hidden><i></i></div><p class="pt-msg" id="ptMsg"></p>
-    <div class="pt-bar" style="margin:6px 0 0"><button class="pt-b" id="ptExp" type="button">Export library</button><label class="pt-b" style="position:relative">Import<input id="ptImp" type="file" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label></div></div>
+    <div class="pt-bar" style="margin:6px 0 0"><button class="pt-b" id="ptExp" type="button">Export library</button><button class="pt-b" id="ptLibSave" type="button">Save to project${PRO.tag()}</button><label class="pt-b" style="position:relative">Import<input id="ptImp" type="file" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label></div></div>
    <div class="pt-card"><h3>Drawing settings</h3>
     <div class="pt-form"><label id="ptCntL" style="display:flex;flex-direction:row;align-items:center;gap:8px" hidden><input type="checkbox" id="ptCnt" checked> Count this page <span style="font-weight:400;color:var(--muted)">(untick for legend or cover sheets)</span></label><label>Pipe line weight<select id="ptW"><option>Open a drawing first</option></select></label>
      <label>Line number pattern (regular expression)<input type="text" id="ptPat" value="${esc(S.pattern)}" spellcheck="false"></label>
@@ -130,6 +132,7 @@ function shell(){
  </div>
  <div id="ptWS"></div>
  <section class="pt-res" id="ptRes"></section>
+ <div id="ptChkProj" hidden></div>
  <section class="pt-res" id="ptChk"></section>
  <section class="pt-help"><h2>How it works</h2><ol>
   <li><b>Open the P&amp;ID</b> as a PDF. Open the next sheet any time; your taught symbols stay. Vector PDFs exported from CAD work; scanned images do not, because the tool reads the drawn lines and text.</li>
@@ -278,7 +281,12 @@ function toMto(rows){let st;try{st=JSON.parse(localStorage.getItem('piperef_mto'
 
 /* ------------------------------------------------------------ wiring */
 function bind(){
- P.querySelector('#ptFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const b=new Uint8Array(await f.arrayBuffer());await open(b,f.name);e.target.value='';};
+ P.querySelector('#ptFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';pjBar.keep([f]);const b=new Uint8Array(await f.arrayBuffer());await open(b,f.name);await libFromProject();};
+/* Projects (Pro): open the P&ID from the project, keep the taught symbol library in the project */
+async function libFromProject(){if(S.lib.length)return;const L=await PJ.setting('pidtoLib').catch(()=>null);if(L&&L.length){S.lib=L.filter(t=>t&&Array.isArray(t.segs));libList();steps();msg(`Loaded ${S.lib.length} taught symbol${S.lib.length===1?'':'s'} from the project.`);}}
+const pjBar=PJ.mountBar(P.querySelector('#ptProj'),{kind:'pid',single:true,label:'Open P&ID from project',onLoad:async fl=>{const f=fl[0];if(!f)return;await open(new Uint8Array(await f.arrayBuffer()),f.name);await libFromProject();}});
+P.querySelector('#ptLibSave').onclick=async()=>{if(!PRO.gate('Saving the symbol library to a project'))return;const p=await PJ.active();if(!p){PJ.openManager();return;}if(!S.lib.length){msg('Teach at least one symbol first.','warn');return;}await PJ.setSetting('pidtoLib',S.lib);msg(`Saved ${S.lib.length} symbol${S.lib.length===1?'':'s'} to ${esc(p.name)}. They load when you open a P&ID from this project.`);};
+const ckBar=PJ.mountBar(P.querySelector('#ptChkProj'),{kind:'iso',label:'Check isometrics from project',onLoad:fl=>{if(!PRO.gate('Checking isometrics against the P&ID'))return;CK.isos=[];chkAdd(fl);}});
  P.querySelector('#ptSample').onclick=async()=>{msg('Loading the sample…');const r=await fetch(`./assets/samples/sample-pid.pdf?v=${V}`).catch(()=>null)||await fetch(new URL(`./samples/sample-pid.pdf?v=${V}`,import.meta.url));if(!r||!r.ok){msg('The sample could not be loaded.','warn');return;}
   await open(new Uint8Array(await r.arrayBuffer()),'sample-pid.pdf');msg('Sample loaded: page 1 is the P&amp;ID, page 2 the legend. Go to page 2, untick <b>Count this page</b>, and teach each symbol, or <a href="#" id="ptAuto">use the sample legend for me</a>.');
   const a=P.querySelector('#ptAuto');if(a)a.onclick=async ev=>{ev.preventDefault();await autoSample();};};
@@ -348,7 +356,7 @@ function chkCompute(){const lines=merged(),tags=pidTags(),taught=new Set(S.lib.m
   if(!miss.length&&!notOn.length&&(pT.size||iT.size))o.ok.push(`Tags match (${new Set([...pT,...iT]).size})`);
   return o;});}
 const fmtN=n=>{const w=Math.floor(n),f=n-w,fr={0.25:'1/4',0.5:'1/2',0.75:'3/4'}[Math.round(f*100)/100];return fr?(w?w+'-'+fr:fr):String(Math.round(n*100)/100);};
-function chkRender(){const C=P.querySelector('#ptChk');if(!C)return;const rows=merged();
+function chkRender(){const C=P.querySelector('#ptChk');if(!C)return;const rows=merged();const cp=P.querySelector('#ptChkProj');if(cp)cp.hidden=!rows.length;
  if(!rows.length){C.innerHTML='';return;}
  const res=CK.isos.length?chkCompute():[];const bad=res.filter(r=>r.issues.length).length;
  C.innerHTML=`<h2>Check isometrics against this P&amp;ID ${PRO.tag()}</h2>
@@ -363,7 +371,7 @@ function chkRender(){const C=P.querySelector('#ptChk');if(!C)return;const rows=m
   <div class="pt-bar"><button class="pt-b" id="ckXlsx" type="button">Download check (Excel)${PRO.tag()}</button><button class="pt-b" id="ckClr" type="button">Clear isometrics</button></div>
   <p style="font-size:13px;color:var(--muted)">Valves are compared only for symbols you taught on this P&amp;ID. Tags are read from text; tags drawn as lines (SHX fonts) cannot be read.</p>`:''}`;
  const dz=C.querySelector('#ckDrop'),inp=dz.querySelector('input');
- const take=fl=>{if(!PRO.gate('Checking isometrics against the P&ID'))return;chkAdd([...fl]);};
+ const take=fl=>{if(!PRO.gate('Checking isometrics against the P&ID'))return;ckBar.keep([...fl]);chkAdd([...fl]);};
  inp.onchange=()=>{take(inp.files);inp.value='';};dz.ondragover=e=>{e.preventDefault();};dz.ondrop=e=>{e.preventDefault();take(e.dataTransfer.files);};
  const x=C.querySelector('#ckXlsx');if(x)x.onclick=()=>{if(!PRO.gate('Excel download'))return;saveFile(xlsx([{name:'Iso vs P&ID',title:'Isometrics checked against the P&ID',rows:[['Isometric','Iso line','P&ID line','Result','Findings','Matches'],...res.map(r=>[r.iso.name,r.iso.line,r.pid?r.pid.tag:'',r.issues.length?'Check':'OK',r.issues.join('\n')||r.iso.note||'',r.ok.join('\n')])]}],{title:'Iso vs P&ID check'}),(fileName||'pid').replace(/\.pdf$/i,'')+'_iso-check.xlsx');};
  const cs=C.querySelector('#ckSample');if(cs)cs.onclick=async()=>{if(!PRO.gate('Checking isometrics against the P&ID'))return;const n=['sample-check-4-P-1004.pdf','sample-check-6-P-1002.pdf','sample-check-3-P-1005.pdf'];CK.isos=[];chkAdd(await Promise.all(n.map(async x=>new File([await (await fetch(new URL('./samples/'+x+'?v='+V,import.meta.url))).blob()],x))));};

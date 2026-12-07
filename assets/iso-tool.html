@@ -1288,9 +1288,39 @@ window.addEventListener('resize', () => { if (Q.res && !$('#tab-pcf').classList.
 $$('.tab').forEach(t => t.addEventListener('click', () => { if (t.dataset.tab === 'pcf' && Q.res) setTimeout(fitIso, 0); if (t.dataset.tab === 'pdf' && P.cRes) setTimeout(fitZoom, 0); }));
 </script>
 <script type="module">
-import * as PRO from './procore.js?v=20261207j';
-import {xlsx, save} from './xlsxw.js?v=20261207j';
-import {parsePDF, parsePCF, combine} from './imcore.js?v=20261207j';
+import * as PJ from './proj.js?v=20261207k';
+/* ---- Projects (Pro): pick the old and new isometric from the active project; keep dropped files in it ---- */
+(() => { const host = document.createElement('div'); host.className = 'pjbar'; host.id = 'isoProj';
+  const tabs = document.querySelector('#tab-pdf'); if (!tabs) return; PJ.css(); tabs.parentNode.insertBefore(host, tabs);
+  let keep = true, note = '';
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const mode = () => document.querySelector('#tab-pcf') && !document.querySelector('#tab-pcf').classList.contains('hidden') ? 'pcf' : 'pdf';
+  const ok = f => mode() === 'pcf' ? /\.(pcf|txt)$/i.test(f.name) : /\.(pdf|png|jpe?g)$/i.test(f.name);
+  const FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+  const paint = async () => { const pro = PRO.active(), p = pro ? await PJ.active().catch(() => null) : null;
+    if (!pro) { host.innerHTML = `${FOLDER}<span class="t">Keep this job's isometrics in a project and reuse them in every tool.</span><button type="button" data-b="pro">Projects${PRO.tag()}</button>`; return; }
+    if (!p) { host.innerHTML = `${FOLDER}<span class="t">Save isometrics to a project once and pick them here next time.</span><button type="button" data-b="open">Create or choose a project</button>`; return; }
+    const fs = (await PJ.files(p.id, 'iso')).filter(ok), o = fs.map((f, i) => `<option value="${f.id}">${esc(f.name)}${f.rev ? ' · Rev ' + esc(f.rev) : ''}</option>`).join('');
+    host.innerHTML = `${FOLDER}<span class="t"><b>${esc(p.name)}</b> <small>· ${fs.length} ${mode() === 'pcf' ? 'PCF file' : 'isometric PDF'}${fs.length === 1 ? '' : 's'}</small></span>${fs.length ? `<label>Old <select data-b="o">${o}</select></label><label>New <select data-b="n">${o}</select></label><button type="button" class="pri" data-b="load">Use these</button>` : ''}<button type="button" data-b="open">Manage</button><label><input type="checkbox" data-b="keep" ${keep ? 'checked' : ''}> Keep files I add here in the project</label>${note ? `<span class="ok" role="status">${note}</span>` : ''}`;
+    const n = host.querySelector('[data-b=n]'); if (n && fs.length > 1) n.selectedIndex = fs.length - 1; };
+  const put = (id, f) => { const dt = new DataTransfer(); dt.items.add(f); document.querySelector(id).dispatchEvent(new DragEvent('drop', {dataTransfer: dt, bubbles: true, cancelable: true})); };
+  host.addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.b;
+    if (a === 'pro') { PRO.gate('Saved projects'); return; } if (a === 'open') { let T = null; try { T = window.top !== window && window.top.openProjects; } catch {} (T || PJ.openManager)({tab: 'iso'}); return; }
+    if (a === 'load') { const p = await PJ.active(); if (!p) return; const fs = await PJ.files(p.id, 'iso'), get = k => fs.find(f => f.id === host.querySelector(`[data-b=${k}]`).value);
+      const A = get('o'), B = get('n'); if (!A || !B) return; if (A.id === B.id) { alert('Pick two different isometrics.'); return; }
+      const m = mode() === 'pcf' ? 'Pcf' : 'Pdf'; put(`#drop${m}Old`, PJ.asFile(A)); put(`#drop${m}New`, PJ.asFile(B)); } });
+  host.addEventListener('change', e => { if (e.target.dataset.b === 'keep') keep = e.target.checked; });
+  const store = async (f, def) => { if (!keep || !f || !PRO.active()) return; const p = await PJ.active(); if (!p) return;
+    const n = await PJ.addFiles(p.id, 'iso', [f], {revDefault: def}); if (n) { note = `Saved ${esc(f.name)} to ${esc(p.name)}`; await paint(); setTimeout(() => { note = ''; paint(); }, 5000); } };
+  for (const [id, def] of [['#dropPdfOld', 'IFC'], ['#dropPdfNew', ''], ['#dropPcfOld', 'IFC'], ['#dropPcfNew', '']]) { const el = document.querySelector(id); if (!el) continue;
+    el.addEventListener('drop', e => { if (e.isTrusted) store(e.dataTransfer.files[0], def); }, true);
+    el.querySelector('input').addEventListener('change', e => store(e.target.files[0], def), true); }
+  document.querySelectorAll('.tab[data-tab]').forEach(t => t.addEventListener('click', () => setTimeout(paint, 0)));
+  addEventListener('storage', e => { if (e.key === 'piperef-proj-active' || e.key === 'piperef-pro') paint(); });
+  addEventListener('focus', paint); document.addEventListener('proj-change', paint); paint(); })();
+import * as PRO from './procore.js?v=20261207k';
+import {xlsx, save} from './xlsxw.js?v=20261207k';
+import {parsePDF, parsePCF, combine} from './imcore.js?v=20261207k';
 window.__proGate = what => PRO.gate(what);
 const $$ = s => document.querySelector(s);
 const day = () => new Date().toLocaleDateString('en-GB');

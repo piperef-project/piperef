@@ -1,10 +1,11 @@
 /* Piping spec assistant: open a piping material specification PDF, find the pages that answer a question,
    and (optionally) have Claude write the answer from those pages only, through Pipe Ref's /api/spec worker.
    PDF reading by pdf.js (Apache-2.0). The PDF itself never leaves the browser; in "Search only" nothing does. */
-import * as PRO from './procore.js?v=20261207j';
-import {xlsx,save as saveFile} from './xlsxw.js?v=20261207j';
+import * as PRO from './procore.js?v=20261207k';
+import {xlsx,save as saveFile} from './xlsxw.js?v=20261207k';
+import * as PJ from './proj.js?v=20261207k';
 const P=document.getElementById('p-spec');
-const V='20261207j';
+const V='20261207k';
 const API='https://spec.piperef.net/api/spec';
 const AI_ON=false; // AI answers come back later as a Pro feature
 if(!document.getElementById('sp-css')){const st=document.createElement('style');st.id='sp-css';st.textContent=`
@@ -164,8 +165,9 @@ function dropHTML(){return `<div class="sp-drop" id="spDrop"><b>Open your piping
   <div class="sp-btns"><label class="sp-b pri">Choose PDF<input type="file" accept="application/pdf,.pdf" hidden></label><button type="button" class="sp-b" data-sample>Try a sample spec</button></div></div>`;}
 function bindDrop(){const d=P.querySelector('#spDrop');if(!d)return;
   d.addEventListener('dragover',e=>{e.preventDefault();d.classList.add('over');});d.addEventListener('dragleave',()=>d.classList.remove('over'));
-  d.addEventListener('drop',e=>{e.preventDefault();d.classList.remove('over');const f=e.dataTransfer.files[0];if(f)open(f);});
-  d.querySelector('input').addEventListener('change',e=>{const f=e.target.files[0];if(f)open(f);});}
+  d.addEventListener('drop',e=>{e.preventDefault();d.classList.remove('over');const f=e.dataTransfer.files[0];if(f){pjKeep(f);open(f);}});
+  d.querySelector('input').addEventListener('change',e=>{const f=e.target.files[0];if(f){pjKeep(f);open(f);}});}
+let pjBar=null;const pjKeep=f=>{if(pjBar&&/\.pdf$/i.test(f.name))pjBar.keep([f]);};
 function ui(scanned){
   const c1=classes[0]||'A1A',c2=classes[1]||c1;
   const ex=classes.length?[`Gasket and bolting for 6" in ${c1}`,`Branch for 2" on a 10" header in ${c1}`,`Which gate valve for 1" in ${c2}?`,`Corrosion allowance of each class`]:['Gasket type','Bolting material','Branch table','Corrosion allowance'];
@@ -203,6 +205,7 @@ function excel(){const rows=[['Question','Page','Class','Matching rows from the 
 P.addEventListener('click',e=>{const x=e.target.closest('#spXlsx');if(x){if(PRO.gate('Excel download'))excel();return;}
  const hq=e.target.closest('[data-hq]');if(hq){const i=P.querySelector('#spQ');if(i)i.value=hq.dataset.hq;ask(hq.dataset.hq);}});
 const wsHost=document.createElement('div');{const a=P.querySelector('.sp-app');a.parentNode.insertBefore(wsHost,a);}
+{const h=document.createElement('div');wsHost.parentNode.insertBefore(h,wsHost);pjBar=PJ.mountBar(h,{kind:'spec',single:true,label:'Open the project spec',onLoad:fl=>{if(fl[0])open(fl[0]);}});}
 PRO.mountWS(wsHost,{tool:'spec',title:'Spec workspace',canSave:()=>!!rawBuf,
  get:async()=>({name:fileName.replace(/\.pdf.*$/i,''),files:[{name:fileName,type:'application/pdf',data:rawBuf}],state:{hist:HIST.map(h=>h.q)}}),
  set:async w=>{const f=w.files[0];if(!f)return;await open(new File([f.data],f.name,{type:'application/pdf'}));for(const q of (w.state?.hist||[]))await ask(q);}});

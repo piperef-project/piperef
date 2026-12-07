@@ -1,5 +1,5 @@
 /* Pipe Ref Pro page: plans, Razorpay checkout, Pro key entry, member downloads. */
-import * as PRO from './procore.js?v=20261207j';
+import * as PRO from './procore.js?v=20261207k';
 const P = document.getElementById('p-pro');
 const API = 'https://shop.piperef.net/api/pro';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -67,7 +67,8 @@ function render() {
    <tr><td>Tool results (MTO, cut list, bolt table, take-offs, iso compare)</td><td>On screen</td><td class="pro">Copy and Excel download</td></tr>
    <tr><td>Spec assistant results</td><td>On screen</td><td class="pro">Excel download</td></tr>
    <tr><td>Iso compare results</td><td>On screen</td><td class="pro">Excel report and marked-up image</td></tr>
-   <tr><td>Save work and reopen it later</td><td>${N}</td><td class="pro">${Y} <small>take-off, spec, iso</small></td></tr>
+   <tr><td>Saved projects: P&amp;IDs, isometrics and spec reused by every Smart tool</td><td>${N}</td><td class="pro">${Y} <small>stored in your browser, never uploaded</small></td></tr>
+   <tr><td>P&amp;ID revision compare and line list</td><td>Overlay and list on screen</td><td class="pro">Change list and Excel</td></tr>
    <tr><td>Price</td><td>₹0</td><td class="pro"><b>₹199</b> a month or <b>₹1,499</b> a year</td></tr></tbody></table></div></section>
   ${on ? `<section class="pp-me" aria-labelledby="ppMe"><h2 id="ppMe" style="margin:0">You have Pro</h2><p class="pp-msg">Active until <b>${day(s.exp)}</b>${s.email ? ` · ${esc(s.email)}` : ''}. Your key:</p><div class="pp-key">${esc(s.key)}</div>
     <p class="pp-msg">Enter this key on any other device or browser. Keep it private.</p>

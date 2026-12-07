@@ -1,11 +1,12 @@
 /* P&ID revision compare: load Rev A and Rev B (multi-sheet CAD PDFs), pair sheets by drawing number,
    overlay them (red = removed, green = added), cloud each change and list changed lines, valves, instruments,
    equipment and notes. Everything runs in the browser; files are never uploaded. PDF reading by pdf.js (Apache-2.0). */
-import * as PRO from './procore.js?v=20261207j';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261207j';
-import {lib, readPage, U, LINE1, LINE2, dwgNo} from './pidtext.js?v=20261207j';
+import * as PRO from './procore.js?v=20261207k';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261207k';
+import {lib, readPage, U, LINE1, LINE2, dwgNo} from './pidtext.js?v=20261207k';
+import * as PJ from './proj.js?v=20261207k';
 const P = document.getElementById('p-pidc');
-const V = '20261207j';
+const V = '20261207k';
 if (!document.getElementById('pc-css')) { const st = document.createElement('style'); st.id = 'pc-css'; st.textContent = `
 #p-pidc [hidden]{display:none!important}
 #p-pidc .pc-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
@@ -109,7 +110,7 @@ function classify(runs, W, H) {
   return items;
 }
 /* ------------------------------------------------------------ state */
-const S = {A: [], B: [], pairs: [], cur: -1, view: 'ov', clouds: true, fade: true, busy: false, cv: null, z: 1, tx: 0, ty: 0};
+const S = {ignKeys: new Set(), A: [], B: [], pairs: [], cur: -1, view: 'ov', clouds: true, fade: true, busy: false, cv: null, z: 1, tx: 0, ty: 0};
 const pro = () => PRO.active();
 async function addFiles(side, list) {
   const L = await lib();
@@ -127,7 +128,8 @@ function pairAll() {
   const byDwg = A.every(p => p.dwg) && B.every(p => p.dwg);
   if (byDwg || A.some(p => p.dwg && B.some(q => q.dwg === p.dwg))) {
     A.forEach((p, i) => { const j = B.findIndex((q, k) => !usedB.has(k) && q.dwg && q.dwg === p.dwg); if (j >= 0) usedB.add(j); S.pairs.push({a: i, b: j >= 0 ? j : null}); });
-    B.forEach((q, k) => { if (!usedB.has(k)) S.pairs.push({a: null, b: k}); });
+    B.forEach((q, k) => { if (!usedB.has(k)) S.pairs.push({a: null, b: k, dup: !!q.dwg && B.some((o, j) => j !== k && usedB.has(j) && o.dwg === q.dwg)}); });
+    A.forEach((q, i) => { const pr = S.pairs.find(x => x.a === i); if (pr && pr.b == null && q.dwg && A.some((o, j) => j !== i && o.dwg === q.dwg && S.pairs.some(x => x.a === j && x.b != null))) pr.dup = true; });
   } else { const n = Math.max(A.length, B.length); for (let i = 0; i < n; i++) S.pairs.push({a: i < A.length ? i : null, b: i < B.length ? i : null}); }
   S.pairs.forEach(p => textDiff(p)); S.cur = S.pairs.findIndex(p => p.a != null && p.b != null); if (S.cur < 0) S.cur = 0;
   renderSide(); return runAll();
@@ -240,7 +242,12 @@ function attach(p, clusters) { /* link pixel clusters to text changes; the rest 
     if (textOnly) continue;
     p.changes.push({cat: 'gfx', kind: k.kind, what: k.kind === 'add' ? 'Added symbol or line work' : k.kind === 'rem' ? 'Removed symbol or line work' : 'Changed symbol or line work', a: '', bv: '', box: k.b, near: nearLine(items, k.b)}); }
   p.changes.forEach((c, i) => c.id = i); p.done = true;
+  p.changes.forEach(c => { if (S.ignKeys.has(igKey(p, c))) p.ign.add(c.id); });
 }
+/* ignored changes are kept in the active project, so they stay ignored next time */
+const igKey = (p, c) => [name(p), c.cat, c.kind, c.what, c.cat === 'gfx' ? Math.round((c.box[0] + c.box[2]) / 20) + ',' + Math.round((c.box[1] + c.box[3]) / 20) : ''].join('|');
+async function loadIgn() { S.ignKeys = new Set((await PJ.setting('pidcIgnore').catch(() => null)) || []); }
+const saveIgn = () => PJ.setSetting('pidcIgnore', S.ignKeys.size ? [...S.ignKeys].slice(-2000) : undefined).catch(() => {});
 async function runAll() { /* compare every sheet once for the counts, keep the canvases of the sheet on screen */
   S.busy = true; const order = [S.cur, ...S.pairs.map((_, i) => i).filter(i => i !== S.cur)];
   for (let n = 0; n < order.length; n++) { const i = order[n], p = S.pairs[i]; if (p.done) continue; msg(`Comparing sheet ${n + 1} of ${S.pairs.length}…`);
@@ -281,7 +288,7 @@ function renderSide() {
   const L = $('#pcSheets'), p = S.pairs[S.cur];
   $('#pcSide').hidden = !S.pairs.length;
   if (!S.pairs.length) return;
-  L.innerHTML = S.pairs.map((q, i) => { const n = q.done ? visible(q).length : null; const st = q.sheet === 'new' ? 'New sheet in Rev B' : q.sheet === 'removed' ? 'Only in Rev A' : `Rev A ${esc(S.A[q.a].file)} p.${S.A[q.a].n} · Rev B p.${S.B[q.b].n}`;
+  L.innerHTML = S.pairs.map((q, i) => { const n = q.done ? visible(q).length : null; const st = q.dup ? `Same drawing number appears twice in Rev ${q.a == null ? 'B' : 'A'} (${esc((q.a == null ? S.B[q.b] : S.A[q.a]).file)})` : q.sheet === 'new' ? 'New sheet in Rev B' : q.sheet === 'removed' ? 'Only in Rev A' : `Rev A ${esc(S.A[q.a].file)} p.${S.A[q.a].n} · Rev B p.${S.B[q.b].n}`;
     return `<li data-i="${i}" class="${i === S.cur ? 'on' : ''}" tabindex="0"><b>${esc(name(q))}</b><span class="pc-n ${n ? 'hot' : ''}">${n == null ? '…' : n ? n + ' change' + (n > 1 ? 's' : '') : 'No change'}</span><small>${st}</small></li>`; }).join('');
   if (!p) return;
   const pairSel = p.a == null || p.b == null || !S.A[p.a].dwg ? `<div class="pc-pair" style="margin-top:8px"><label style="font-size:12.5px;color:var(--muted)">Compare with Rev A sheet<br><select id="pcPair">${['<option value="">None</option>', ...S.A.map((a, i) => `<option value="${i}" ${p.a === i ? 'selected' : ''}>${esc(a.dwg || a.file + ' p.' + a.n)}</option>`)].join('')}</select></label></div>` : '';
@@ -290,7 +297,7 @@ function renderSide() {
   const sum = `<div class="pc-sum">${['line', 'valve', 'inst', 'eq', 'text', 'gfx'].map(k => `<div><span>${CAT[k]}</span><b>${p.done ? cnt(k) : '…'}</b></div>`).join('')}</div>`;
   let list;
   if (!p.done) list = '<p class="pc-msg">Comparing…</p>';
-  else if (!ch.length) list = `<p class="pc-msg">${p.sheet === 'new' ? 'This sheet is new in Rev B.' : p.sheet === 'removed' ? 'This sheet is not in Rev B.' : 'No changes found on this sheet.'}</p>`;
+  else if (!ch.length) list = `<p class="pc-msg">${p.dup ? 'This drawing number is already compared in another sheet. Remove the duplicate file or pick its Rev A sheet below.' : p.sheet === 'new' ? 'This sheet is new in Rev B.' : p.sheet === 'removed' ? 'This sheet is not in Rev B.' : 'No changes found on this sheet.'}</p>`;
   else if (!pro()) list = `<div class="pc-lock"><p><b>${ch.length} change${ch.length > 1 ? 's' : ''} clouded on the sheet.</b><br>Get the list of changed line numbers, valves and instrument tags, click to zoom, and the Excel change report with Pipe Ref Pro.</p><button type="button" class="pc-b pri" id="pcUnlock">See the change list${PRO.tag()}</button></div>`;
   else { const num = new Map(ch.map((c, n) => [c.id, n + 1]));
     list = `<div class="pc-list" id="pcList">${['line', 'valve', 'inst', 'eq', 'text', 'gfx'].map(k => { const r = ch.filter(c => c.cat === k); if (!r.length) return '';
@@ -321,6 +328,7 @@ function savePng() { const r = S.cv, p = S.pairs[S.cur]; if (!r) return; const c
 const ICON_FS = '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 P.innerHTML = `<div class="phead"><div><h1>P&amp;ID revision compare</h1><p>Load two revisions of your P&amp;IDs and see every change clouded: red was removed, green was added. Sheets are paired by drawing number, and changed line numbers, valves and instrument tags are listed.</p></div></div>
  <div class="pc-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span><b>Your P&amp;IDs are never uploaded.</b> Files are read in this browser tab only.</span></div>
+ <div id="pcProj"></div>
  <div class="pc-drops">
   <label class="pc-drop a" id="pcDropA"><span class="rv">Rev A · older</span><b>Drop the old revision</b><small>Drop one multi-sheet PDF or one PDF per sheet</small><input type="file" multiple accept=".pdf,application/pdf" hidden></label>
   <label class="pc-drop b" id="pcDropB"><span class="rv">Rev B · newer</span><b>Drop the new revision</b><small>Drop one multi-sheet PDF or one PDF per sheet</small><input type="file" multiple accept=".pdf,application/pdf" hidden></label>
@@ -350,14 +358,16 @@ P.innerHTML = `<div class="phead"><div><h1>P&amp;ID revision compare</h1><p>Load
  <li><b>Untagged valves, reducers and line work</b> show as graphic changes, with the closest line number.</li>
  <li>Scanned P&amp;IDs have no text: the overlay still works, but the change list needs CAD PDFs. Use <a href="iso-compare.html">Iso compare</a> for isometrics.</li></ul>`;
 
+const bar = PJ.mountBar($('#pcProj'), {kind: 'pid', pair: true, onLoad: async (A, B) => { reset('A'); reset('B'); await addFiles('A', A); await addFiles('B', B); }});
+loadIgn(); document.addEventListener('proj-change', loadIgn);
 for (const s of ['A', 'B']) { const el = $('#pcDrop' + s), inp = el.querySelector('input');
-  inp.onchange = () => { reset(s); addFiles(s, [...inp.files]); inp.value = ''; };
+  inp.onchange = () => { const fl = [...inp.files]; inp.value = ''; bar.keep(fl, {revDefault: s}); reset(s); addFiles(s, fl); };
   el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('over'); }); el.addEventListener('dragleave', () => el.classList.remove('over'));
-  el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('over'); reset(s); addFiles(s, [...e.dataTransfer.files]); }); }
+  el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('over'); const fl = [...e.dataTransfer.files]; bar.keep(fl, {revDefault: s}); reset(s); addFiles(s, fl); }); }
 function reset(s) { S[s] = []; S.pairs = []; S.cv = null; S.cur = -1; const st = $('#pcStage'), c = st.querySelector('canvas'); c && c.remove(); $('#pcSvg').innerHTML = ''; $('#pcEmpty').hidden = false; renderSide(); paintDrops(); }
 P.addEventListener('click', e => { const b = e.target.closest('button,li[data-i],.pc-row,svg path[data-id]'); if (!b) return;
   if (b.matches('li[data-i]')) open(+b.dataset.i);
-  else if (b.dataset.ign) { e.stopPropagation(); S.pairs[S.cur].ign.add(+b.dataset.ign); drawClouds(); renderSide(); }
+  else if (b.dataset.ign) { e.stopPropagation(); const p = S.pairs[S.cur]; p.ign.add(+b.dataset.ign); S.ignKeys.add(igKey(p, p.changes[+b.dataset.ign])); saveIgn(); drawClouds(); renderSide(); }
   else if (b.matches('.pc-row')) { const c = S.pairs[S.cur].changes[+b.dataset.id]; zoomTo(c.box); flash(c.id); }
   else if (b.matches('svg path[data-id]')) { if (!pro()) { PRO.gate('The P&ID change list'); return; } const row = $(`.pc-row[data-id="${b.dataset.id}"]`); if (row) { row.scrollIntoView({block: 'nearest'}); row.focus(); } }
   else if (b.dataset.v) { S.view = b.dataset.v; P.querySelectorAll('.pc-seg button').forEach(x => x.classList.toggle('on', x === b)); show(false); }
@@ -365,7 +375,7 @@ P.addEventListener('click', e => { const b = e.target.closest('button,li[data-i]
   else if (b.id === 'pcFit') fitView();
   else if (b.id === 'pcFs') { const w = $('#pcWrap'); document.fullscreenElement ? document.exitFullscreen() : (w.requestFullscreen ? w.requestFullscreen().catch(() => {}) : 0); }
   else if (b.id === 'pcUnlock') PRO.gate('The P&ID change list');
-  else if (b.id === 'pcUnign') { S.pairs[S.cur].ign.clear(); drawClouds(); renderSide(); }
+  else if (b.id === 'pcUnign') { const p = S.pairs[S.cur]; p.changes.forEach(c => S.ignKeys.delete(igKey(p, c))); saveIgn(); p.ign.clear(); drawClouds(); renderSide(); }
   else if (b.id === 'pcXlsx') { if (!S.pairs.length) { msg('Load Rev A and Rev B first.', 'warn'); return; } if (PRO.gate('The Excel change report')) report(); }
   else if (b.id === 'pcPng') { if (!S.cv) { msg('Load Rev A and Rev B first.', 'warn'); return; } if (PRO.gate('Saving the marked-up sheet')) savePng(); }
   else if (b.id === 'pcClear') { reset('A'); reset('B'); msg(''); }

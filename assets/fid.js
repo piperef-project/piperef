@@ -10,10 +10,10 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 /* Pro site survey: a list of identified flanges, kept in this browser, exported to Excel */
 const SK='piperef-fid-survey';let SV=[];try{SV=JSON.parse(localStorage.getItem(SK)||'[]')||[]}catch(e){}
 const svSave=()=>{try{localStorage.setItem(SK,JSON.stringify(SV))}catch(e){}};
-let PRO=null;const pro=()=>PRO?Promise.resolve(PRO):import('./procore.js?v=20261207j').then(m=>(PRO=m));
+let PRO=null;const pro=()=>PRO?Promise.resolve(PRO):import('./procore.js?v=20261207k').then(m=>(PRO=m));
 const isPro=()=>{try{const v=JSON.parse(localStorage.getItem('piperef-pro')||'null');return !!(v&&v.key&&v.exp>Date.now()&&!v.revoked)}catch(e){return false}};
 let B47=window.B1647||null;
-if(!B47){const s=document.createElement('script');s.src=new URL('./b1647.js?v=20261207j',import.meta.url).href;s.onload=()=>{B47=window.B1647;render();};document.head.appendChild(s);}
+if(!B47){const s=document.createElement('script');s.src=new URL('./b1647.js?v=20261207k',import.meta.url).href;s.onload=()=>{B47=window.B1647;render();};document.head.appendChild(s);}
 function table(){const out=[];
  Object.keys(FL).forEach(cls=>{const f=FL[cls];f.nps.forEach((n,i)=>{if(f.O[i]==null)return;out.push({std:'ASME B16.5',cls,nps:n,O:f.O[i],BC:f.BC[i],n:f.n[i],hole:fr(f.d[i])+0.125,tf:f.tf[i]});});});
  if(B47)['A','B'].forEach(ser=>{Object.keys(B47[ser]||{}).forEach(cls=>{B47[ser][cls].forEach(r=>{out.push({std:'ASME B16.47 Series '+ser,cls,nps:String(r[0]),O:r[1],BC:r[7],n:r[8],hole:r[9],tf:r[2]});});});});
@@ -93,7 +93,7 @@ P.addEventListener('click',e=>{const u=e.target.closest('[data-u]');if(u&&u.data
   S.tag='';save();svSave();render();}
  const d=e.target.closest('[data-del]');if(d){SV.splice(+d.dataset.del,1);svSave();render();}
  if(e.target.closest('#fiClr')&&confirm('Clear all flanges from the survey?')){SV=[];svSave();render();}
- if(e.target.closest('#fiXlsx'))pro().then(m=>{if(!m.gate('The flange survey Excel download'))return;import('./xlsxw.js?v=20261207j').then(X=>{
+ if(e.target.closest('#fiXlsx'))pro().then(m=>{if(!m.gate('The flange survey Excel download'))return;import('./xlsxw.js?v=20261207k').then(X=>{
   X.save(X.xlsx([{name:'Flange survey',title:'Flange site survey (identified to ASME B16.5 / B16.47)',rows:[['#','Tag','NPS','Class','Standard','Match','Units','Outside diameter','Bolt circle','Bolts','Hole','Thickness','Facing','Date'],...SV.map((r,i)=>[i+1,r.tag,r.nps,r.cls,r.std,r.conf,r.u,+r.od||r.od,+r.bc||r.bc,+r.n,+r.hole||r.hole,+r.tf||r.tf||'',r.face,r.at])]},
    {name:'Notes',head:0,rows:[['Made with the Pipe Ref flange identifier (piperef.net).'],['Matches are to ASME B16.5 and B16.47 Series A and B. Confirm against the rim markings before ordering.'],['Strong = OD within 3 mm and bolt circle within 2 mm with the same bolt count; Likely = within 8 mm / 5 mm.']]}],{title:'Flange survey'}),'flange-survey.xlsx');});});});
 if(!document.getElementById('fi-css')){const st=document.createElement('style');st.id='fi-css';st.textContent=`
