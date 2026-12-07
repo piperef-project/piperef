@@ -3,6 +3,7 @@
    equipment and notes. Everything runs in the browser; files are never uploaded. PDF reading by pdf.js (Apache-2.0). */
 import * as PRO from './procore.js?v=20261207h';
 import {xlsx, save as saveFile} from './xlsxw.js?v=20261207h';
+import {lib, readPage, U, LINE1, LINE2, dwgNo} from './pidtext.js?v=20261207h';
 const P = document.getElementById('p-pidc');
 const V = '20261207h';
 if (!document.getElementById('pc-css')) { const st = document.createElement('style'); st.id = 'pc-css'; st.textContent = `
@@ -77,35 +78,6 @@ if (!document.getElementById('pc-css')) { const st = document.createElement('sty
 `; document.head.appendChild(st); }
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-let pdfjs = null;
-async function lib() { if (pdfjs) return pdfjs; pdfjs = await import(`./pdfjs/pdf.min.mjs?v=${V}`); pdfjs.GlobalWorkerOptions.workerSrc = new URL(`./pdfjs/pdf.worker.min.mjs?v=${V}`, import.meta.url).href; return pdfjs; }
-
-/* ------------------------------------------------------------ text: read, join into runs, classify */
-const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
-async function readPage(page) {
-  const vp = page.getViewport({scale: 1}), tc = await page.getTextContent(), it = [];
-  for (const t of tc.items) { if (!t.str || !t.str.trim()) continue;
-    const m = mul(vp.transform, t.transform), h = Math.hypot(m[2], m[3]) || 6, n = Math.hypot(m[0], m[1]) || 1, ux = m[0] / n, uy = m[1] / n;
-    const w = t.width * (n / (Math.hypot(t.transform[0], t.transform[1]) || 1));
-    it.push({s: t.str, x: m[4], y: m[5], w, h, ux, uy}); }
-  return {W: vp.width, H: vp.height, runs: joinRuns(it)};
-}
-function joinRuns(it) { /* pieces on one baseline and close together become one string */
-  const groups = new Map();
-  for (const t of it) { const a = Math.round(Math.atan2(t.uy, t.ux) * 180 / Math.PI / 5) * 5, nx = -t.uy, ny = t.ux; const off = t.x * nx + t.y * ny, along = t.x * t.ux + t.y * t.uy;
-    const k = a + ':' + Math.round(off / Math.max(1.5, t.h * .35)); (groups.get(k) || groups.set(k, []).get(k)).push({...t, along}); }
-  const runs = [];
-  for (const g of groups.values()) { g.sort((p, q) => p.along - q.along); let cur = null;
-    for (const t of g) { if (cur && t.along - cur.end < t.h * .9) { cur.s += (t.along - cur.end > t.h * .18 && !/\s$/.test(cur.s) ? ' ' : '') + t.s; cur.end = Math.max(cur.end, t.along + t.w); cur.pieces.push(t); }
-      else { cur && runs.push(cur); cur = {s: t.s, end: t.along + t.w, pieces: [t], h: t.h, ux: t.ux, uy: t.uy, x: t.x, y: t.y}; } }
-    cur && runs.push(cur); }
-  return runs.map(r => { const xs = [], ys = []; for (const p of r.pieces) { const hx = r.uy * p.h, hy = -r.ux * p.h; [[p.x, p.y], [p.x + r.ux * p.w, p.y + r.uy * p.w], [p.x + hx, p.y + hy], [p.x + r.ux * p.w + hx, p.y + r.uy * p.w + hy]].forEach(([x, y]) => { xs.push(x); ys.push(y); }); }
-    const b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-    return {s: r.s.replace(/\s+/g, ' ').trim(), h: r.h, b, cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2}; }).filter(r => r.s);
-}
-const U = s => s.toUpperCase().replace(/[”″]/g, '"').replace(/\s+/g, ' ').trim();
-const LINE1 = /(?:^|[^A-Z0-9])((?:\d{1,2}(?:[-\s]\d\/\d)?|\d\/\d|\d{2,4}(?:\.\d)?)\s*(?:"|''|IN|NB|MM)?\s*[-_ ]\s*([A-Z]{1,4})\s*[-_ ]\s*(\d{3,6}[A-Z]?)\s*[-_ ]\s*([A-Z0-9]{2,8})(?:\s*[-_ ]\s*([A-Z]{1,4}))?)(?![A-Z0-9])/;
-const LINE2 = /(?:^|[^A-Z0-9])(([A-Z]{1,4})\s*-\s*(\d{3,6}[A-Z]?)\s*-\s*(\d{1,2}(?:\.\d)?\s*"|\d{2,4})\s*-\s*([A-Z0-9]{2,8})(?:\s*-\s*([A-Z]{1,4}))?)(?![A-Z0-9])/;
 const ISA1 = 'AFLPTHSDEKQWJZBGIMNORUVXY', ISA2 = 'ACDEGHIKLNORSTUVWXYZQFP';
 const EQ2 = new Set(['TK', 'PK', 'HX', 'AC', 'CT', 'BL', 'CP', 'PU', 'ME', 'MX', 'SK', 'EJ', 'FL']);
 const VALVE = /^(?:[A-Z]{1,4}V|PSV|PRV|TSV|RV|MOV|ROV|SDV|BDV|ESDV|ESV|BV|CV|VRV|PCV|FCV|LCV|TCV|HCV|PDCV)$/;
@@ -136,15 +108,6 @@ function classify(runs, W, H) {
     items.push({cat: 'text', key: u, val: r.s.trim(), b: r.b, cx: r.cx, cy: r.cy}); });
   return items;
 }
-function dwgNo(runs, W, H) { /* drawing number: a coded string in the title block, near a DWG / DRAWING label */
-  const labels = runs.filter(r => /\b(DWG|DRAWING|DRG|DOC(UMENT)?)\b/i.test(r.s)); let best = null, bs = -1;
-  for (const r of runs) { const u = U(r.s).replace(/^(?:DWG|DRAWING|DRG|DOC)\.?\s*(?:NO|NUMBER)?\.?\s*:?\s*/, '');
-    const m = /^[A-Z0-9]{1,8}(?:[-_.][A-Z0-9&]{1,10}){2,7}$/.exec(u); if (!m || !/\d/.test(u) || LINE1.test(u) || LINE2.test(u)) continue;
-    let s = r.h / 4; if (r.cx > W * .55 && r.cy > H * .6) s += 3; if (/PID|P&ID|PFD|UFD|-PI-|-PD-/.test(u)) s += 3;
-    if (labels.some(l => Math.hypot(l.cx - r.cx, l.cy - r.cy) < 90 && l !== r)) s += 4; if (s > bs) { bs = s; best = u; } }
-  return bs >= 3 ? best : null;
-}
-
 /* ------------------------------------------------------------ state */
 const S = {A: [], B: [], pairs: [], cur: -1, view: 'ov', clouds: true, fade: true, busy: false, cv: null, z: 1, tx: 0, ty: 0};
 const pro = () => PRO.active();
@@ -217,6 +180,13 @@ function nearLine(items, box) { const cx = (box[0] + box[2]) / 2, cy = (box[1] +
 
 /* ------------------------------------------------------------ rendering and pixel diff */
 const MAXPX = 3000;
+function pool(src, f, dst) { /* shrink keeping the darkest pixel, so thin lines survive when zoomed out */
+  const W = src.width, H = src.height, w = Math.ceil(W / f), h = Math.ceil(H / f), c = dst || document.createElement('canvas'); c.width = w; c.height = h;
+  const sd = src.getContext('2d', {willReadFrequently: true}).getImageData(0, 0, W, H).data, x = c.getContext('2d'), out = x.createImageData(w, h), o = out.data;
+  for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) { let best = 766, bj = 0;
+    for (let dy = 0; dy < f; dy++) { const yy = y * f + dy; if (yy >= H) break; for (let dx = 0; dx < f; dx++) { const xx = X * f + dx; if (xx >= W) break; const j = (yy * W + xx) * 4, v = sd[j] + sd[j + 1] + sd[j + 2]; if (v < best) { best = v; bj = j; } } }
+    const k = (y * w + X) * 4; o[k] = sd[bj]; o[k + 1] = sd[bj + 1]; o[k + 2] = sd[bj + 2]; o[k + 3] = 255; }
+  x.putImageData(out, 0, 0); return c; }
 async function renderPage(pg, scale) { const page = await pg.doc.getPage(pg.n), vp = page.getViewport({scale});
   const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height); const x = c.getContext('2d', {willReadFrequently: true});
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); await page.render({canvasContext: x, viewport: vp}).promise; return c; }
@@ -228,8 +198,8 @@ async function build(p) { /* returns canvases a (aligned to b), b, o (overlay) a
   if (a) { const T = p.T || {s: 1, dx: 0, dy: 0}; const r = await renderPage(a, R * T.s); xa.drawImage(r, T.dx * R, T.dy * R); }
   if (b) xb.drawImage(await renderPage(b, R), 0, 0);
   const da = xa.getImageData(0, 0, W, H).data, db = xb.getImageData(0, 0, W, H).data, N = W * H;
-  const ma = new Uint8Array(N), mb = new Uint8Array(N);
-  for (let i = 0, j = 0; i < N; i++, j += 4) { ma[i] = (da[j] * .3 + da[j + 1] * .59 + da[j + 2] * .11) < 200 ? 1 : 0; mb[i] = (db[j] * .3 + db[j + 1] * .59 + db[j + 2] * .11) < 200 ? 1 : 0; }
+  const ma = new Uint8Array(N), mb = new Uint8Array(N), la = new Uint8Array(N), lb = new Uint8Array(N);
+  for (let i = 0, j = 0; i < N; i++, j += 4) { la[i] = da[j] * .3 + da[j + 1] * .59 + da[j + 2] * .11; lb[i] = db[j] * .3 + db[j + 1] * .59 + db[j + 2] * .11; ma[i] = la[i] < 200 ? 1 : 0; mb[i] = lb[i] < 200 ? 1 : 0; }
   const dil = (m, r) => { const t = new Uint8Array(N), o = new Uint8Array(N);
     for (let y = 0; y < H; y++) { const row = y * W; let run = -1e9; for (let x = 0; x < W; x++) { if (m[row + x]) run = x; if (x - run <= r) t[row + x] = 1; } run = 1e9; for (let x = W - 1; x >= 0; x--) { if (m[row + x]) run = x; if (run - x <= r) t[row + x] = 1; } }
     for (let x = 0; x < W; x++) { let run = -1e9; for (let y = 0; y < H; y++) { if (t[y * W + x]) run = y; if (y - run <= r) o[y * W + x] = 1; } run = 1e9; for (let y = H - 1; y >= 0; y--) { if (t[y * W + x]) run = y; if (run - y <= r) o[y * W + x] = 1; } }
@@ -248,11 +218,17 @@ async function build(p) { /* returns canvases a (aligned to b), b, o (overlay) a
     if (nr + ng < 10 * R) continue;
     cl.push({b: [x0 * C / R, y0 * C / R, (x1 + 1) * C / R, (y1 + 1) * C / R], kind: nr > ng * 3 ? 'rem' : ng > nr * 3 ? 'add' : 'chg'}); }
   const [co, xo] = mk(); const img = xo.getImageData(0, 0, W, H), d = img.data;
-  p.paint = fade => { for (let i = 0, j = 0; i < N; i++, j += 4) { const k = kind[i];
-      if (k === 1) { const v = fade ? 175 : 40; d[j] = v; d[j + 1] = v + 3; d[j + 2] = v + 10; } else if (k === 2) { d[j] = 214; d[j + 1] = 48; d[j + 2] = 49; } else if (k === 3) { d[j] = 22; d[j + 1] = 150; d[j + 2] = 70; } else { d[j] = d[j + 1] = d[j + 2] = 255; } d[j + 3] = 255; }
+  p.paint = fade => { /* keep the real grey levels so lines and text stay smooth; tint what is only in one revision */
+    const set = (j, r, g, b, k) => { d[j] = 255 - (255 - r) * k; d[j + 1] = 255 - (255 - g) * k; d[j + 2] = 255 - (255 - b) * k; };
+    for (let i = 0, j = 0; i < N; i++, j += 4) { const k = kind[i], ka = (255 - la[i]) / 255, kb = (255 - lb[i]) / 255; d[j + 3] = 255;
+      if (k === 2 || (!DB[i] && ka > .04 && k !== 3)) set(j, 214, 48, 49, Math.min(1, ka * 1.3));
+      else if (k === 3 || (!DA[i] && kb > .04)) set(j, 22, 150, 70, Math.min(1, kb * 1.3));
+      else { const g = Math.min(la[i], lb[i]); const v = fade ? 255 - (255 - g) * .32 : g; d[j] = v; d[j + 1] = v; d[j + 2] = Math.min(255, v + (fade ? 6 : 0)); } }
     xo.putImageData(img, 0, 0); };
   p.paint(S.fade);
-  return {a: ca, b: cb, o: co, R, W: ref.W, H: ref.H, clusters: cl};
+  const sm = {a: pool(ca, 3), b: pool(cb, 3), o: pool(co, 3)};
+  const pp = p.paint; p.paint = fade => { pp(fade); pool(co, 3, sm.o); };
+  return {a: ca, b: cb, o: co, sm, R, W: ref.W, H: ref.H, clusters: cl};
 }
 function attach(p, clusters) { /* link pixel clusters to text changes; the rest are graphic changes (symbols, line work) */
   p.changes = p.changes.filter(c => c.cat !== 'gfx');
@@ -280,8 +256,9 @@ async function open(i) { if (i === S.cur && S.cv) return; const old = S.pairs[S.
 const $ = s => P.querySelector(s);
 function show(fit) { const r = S.cv; if (!r) return; const st = $('#pcStage'); $('#pcEmpty').hidden = true;
   st.style.width = r.W + 'px'; st.style.height = r.H + 'px';
-  const c = S.view === 'a' ? r.a : S.view === 'b' ? r.b : r.o; const old = st.querySelector('canvas'); if (old !== c) old ? st.replaceChild(c, old) : st.prepend(c);
   drawClouds(); if (fit) fitView(); else apply(); }
+function pick() { const r = S.cv, st = $('#pcStage'); if (!r) return; const set = r.R / S.z > 2.2 && r.sm ? r.sm : r;
+  const c = S.view === 'a' ? set.a : S.view === 'b' ? set.b : set.o; const old = st.querySelector('canvas'); if (old !== c) old ? st.replaceChild(c, old) : st.prepend(c); }
 function cloud(b) { const pad = 4, x0 = b[0] - pad, y0 = b[1] - pad, x1 = b[2] + pad, y1 = b[3] + pad, R = Math.max(4, Math.min(12, Math.min(x1 - x0, y1 - y0) / 4));
   let d = `M${x0} ${y0}`; const edge = (ax, ay, bx, by) => { const L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(L / (R * 1.6))); for (let k = 1; k <= n; k++) { const x = ax + (bx - ax) * k / n, y = ay + (by - ay) * k / n; d += ` A${R} ${R} 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}`; } };
   edge(x0, y0, x1, y0); edge(x1, y0, x1, y1); edge(x1, y1, x0, y1); edge(x0, y1, x0, y0); return d; }
@@ -289,7 +266,7 @@ function visible(p) { return (p.changes || []).filter(c => !p.ign.has(c.id)); }
 function drawClouds() { const p = S.pairs[S.cur], svg = $('#pcSvg'), r = S.cv; if (!p || !r) return; svg.setAttribute('viewBox', `0 0 ${r.W} ${r.H}`);
   if (!S.clouds) { svg.innerHTML = ''; return; } const ch = visible(p);
   svg.innerHTML = ch.map((c, n) => `<path class="${c.kind}" data-id="${c.id}" d="${cloud(c.box)}"><title>${esc(CAT[c.cat])}: ${esc(c.what)}</title></path><text class="${c.kind}" x="${c.box[0] - 4}" y="${c.box[1] - 8}">${n + 1}</text>`).join(''); }
-function apply() { $('#pcStage').style.transform = `translate(${S.tx}px,${S.ty}px) scale(${S.z})`; }
+function apply() { $('#pcStage').style.transform = `translate(${S.tx}px,${S.ty}px) scale(${S.z})`; pick(); }
 function fitView() { const v = $('#pcView'), r = S.cv; if (!r) return; const z = Math.min(v.clientWidth / r.W, v.clientHeight / r.H) * .96; S.z = z; S.tx = (v.clientWidth - r.W * z) / 2; S.ty = (v.clientHeight - r.H * z) / 2; S.fit = z; apply(); }
 function zoomAt(f, mx, my) { const nz = Math.max((S.fit || .1) * .5, Math.min((S.fit || 1) * 40, S.z * f)); f = nz / S.z; S.tx = mx - (mx - S.tx) * f; S.ty = my - (my - S.ty) * f; S.z = nz; apply(); }
 function zoomTo(b) { const v = $('#pcView'), w = b[2] - b[0] + 220, h = b[3] - b[1] + 220; S.z = Math.min(v.clientWidth / w, v.clientHeight / h, (S.fit || 1) * 6);
@@ -398,7 +375,8 @@ P.addEventListener('click', e => { const b = e.target.closest('button,li[data-i]
 P.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('li[data-i],.pc-row')) { e.preventDefault(); e.target.click(); } });
 P.addEventListener('change', e => { const t = e.target;
   if (t.id === 'pcClouds') { S.clouds = t.checked; drawClouds(); }
-  else if (t.id === 'pcFade') { S.fade = t.checked; const p = S.pairs[S.cur]; if (p && p.paint) { p.paint(S.fade); } }
+  else if (t.id === 'pcFade') { S.fade = t.checked; const p = S.pairs[S.cur]; if (p && p.paint) p.paint(S.fade);
+    if (S.view !== 'ov') { S.view = 'ov'; P.querySelectorAll('.pc-seg button').forEach(x => x.classList.toggle('on', x.dataset.v === 'ov')); } show(false); }
   else if (t.id === 'pcPair') { const p = S.pairs[S.cur], v = t.value === '' ? null : +t.value; S.pairs.forEach(q => { if (q !== p && q.a === v && v != null) q.a = null; }); p.a = v; p.sheet = null; p.done = false; p.ign = new Set(); textDiff(p); S.cv = null; const i = S.cur; S.cur = -1; open(i); }
 });
 document.addEventListener('fullscreenchange', () => setTimeout(fitView, 60));
