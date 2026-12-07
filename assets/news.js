@@ -85,5 +85,5 @@ function show(all){
  if(all)el.querySelector('.nw-ok').focus({preventScroll:true});}
 window.showNews=()=>show(true);
 const s=get();
-if(s!==latest&&!/[?&]nonews\b/.test(location.search))setTimeout(()=>show(false),2500);
+if(s!==latest&&!matchMedia('(max-width:760px)').matches&&!/[?&]nonews\b/.test(location.search))setTimeout(()=>show(false),2500);
 })();
