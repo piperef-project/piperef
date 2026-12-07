@@ -1,5 +1,5 @@
 /* Iso MTO core: read isometric material lists from PDF text (pdf.js) and PCF components. Shared by the Iso MTO extractor and iso compare. */
-const V = '20261207h';
+const V = '20261207i';
 let pdfjs = null;
 const BASE = new URL('./', import.meta.url).href;
 async function lib() { if (pdfjs) return pdfjs; pdfjs = await import(BASE + `pdfjs/pdf.min.mjs?v=${V}`); pdfjs.GlobalWorkerOptions.workerSrc = new URL(`./pdfjs/pdf.worker.min.mjs?v=${V}`, import.meta.url).href; return pdfjs; }

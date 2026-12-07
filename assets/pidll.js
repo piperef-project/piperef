@@ -2,11 +2,11 @@
    split into size, service, number, piping class and insulation, with the sheets each line appears on.
    Flags conflicting sizes or classes, numbers used twice, gaps in the numbering and lines with no class.
    Everything runs in the browser; files are never uploaded. PDF reading by pdf.js (Apache-2.0). */
-import * as PRO from './procore.js?v=20261207h';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261207h';
-import {lib, readPage, U, dwgNo} from './pidtext.js?v=20261207h';
+import * as PRO from './procore.js?v=20261207i';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261207i';
+import {lib, readPage, U, dwgNo} from './pidtext.js?v=20261207i';
 const P = document.getElementById('p-pidll');
-const V = '20261207h';
+const V = '20261207i';
 if (!document.getElementById('ll-css')) { const st = document.createElement('style'); st.id = 'll-css'; st.textContent = `
 #p-pidll [hidden]{display:none!important}
 #p-pidll .ll-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
