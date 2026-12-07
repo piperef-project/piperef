@@ -164,7 +164,7 @@ function drawOut(){
  let k=0;const rws=rows.map(r=>r.includes('mt-grp')?r:r.replace(/<td>\d+<\/td>/,()=>`<td>${++k}</td>`));
  const jt=R.joints.map(o=>`<li><b>${esc(o.l.tag||'Line')}</b> (${o.n}″ Cl ${o.c}): ${q(o.l.wn)} flange${q(o.l.wn)===1?'':'s'} + ${q(o.l.bl)} blind + ${o.vEnds} valve end${o.vEnds===1?'':'s'} + ${q(o.l.noz)} nozzle${q(o.l.noz)===1?'':'s'} = ${o.faces} face${o.faces===1?'':'s'} → <b>${o.j} joint${o.j===1?'':'s'}</b>${o.odd?' <span style="color:#9A6A08">(odd count: one face is taken to meet a flange not in this list)</span>':''}</li>`).join('');
  const nJ=R.joints.reduce((a,o)=>a+o.j,0);
- o.innerHTML=`<h2>3. Bill of material</h2><p class="mt-sub">Grouped by item, size and rating across all lines. Use Copy table to paste into Excel.</p>
+ o.innerHTML=`<h2>3. Bill of material</h2><p class="mt-sub">Grouped by item, size and rating across all lines.</p>
  <div class="mt-sum"><div><span>Pipe incl. allowance</span><b>${R.pipeM.toFixed(1)} m</b></div><div><span>BOM items</span><b>${R.items.length}</b></div><div><span>Flanged joints</span><b>${nJ}</b></div><div><span>Stud bolts</span><b>${R.studs}</b></div></div>
  ${R.warn.length?`<p class="mt-note">${R.warn.map(esc).join('<br>')}</p>`:''}
  ${tbl(['No.','Description','Size','Qty','Unit'],rws)}

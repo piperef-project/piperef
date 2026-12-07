@@ -729,6 +729,10 @@ const pdfStatus = (m, err) => { const s = $('#pdfStatus'); s.textContent = m; s.
 const proOn = () => { try { const v = JSON.parse(localStorage.getItem('piperef-pro') || 'null'); return !!(v && v.key && v.exp > Date.now() && !v.revoked); } catch (e) { return false; } };
 const isImg = f => /\.(png|jpe?g)$/i.test(f.name || '');
 const proGate = what => { if (proOn()) return true; if (window.__proGate && !document.querySelector('dialog.pro-dlg[open]')) window.__proGate(what); return false; };
+/* results can be copied by Pro members only */
+(() => { const L = '#pdfResult,#pcfResult,.mtoc'; const st = document.createElement('style'); st.textContent = 'body.no-pro :is(' + L + '){-webkit-user-select:none;user-select:none}'; document.head.appendChild(st);
+  const paint = () => document.body.classList.toggle('no-pro', !proOn()); paint(); addEventListener('storage', paint);
+  document.addEventListener('copy', e => { if (proOn()) return; const n = getSelection()?.anchorNode, el = n && (n.nodeType === 1 ? n : n.parentElement); if (el && el.closest(L)) { e.preventDefault(); proGate('Copying compare results'); } }, true); })();
 const pdfReady = () => { const ok = !(P.fOld && P.fNew); $('#pdfGo').disabled = ok; $('#pdfHand').disabled = ok; $('#pdfMto').disabled = ok; };
 const takePdf = (key, el) => f => {
   if (isImg(f) && !proGate('Comparing scanned PNG or JPG sheets')) { el.classList.remove('has'); el.querySelector('.fname').textContent = 'PDF only on the free version'; el.querySelector('input').value = ''; return; }
@@ -1284,9 +1288,9 @@ window.addEventListener('resize', () => { if (Q.res && !$('#tab-pcf').classList.
 $$('.tab').forEach(t => t.addEventListener('click', () => { if (t.dataset.tab === 'pcf' && Q.res) setTimeout(fitIso, 0); if (t.dataset.tab === 'pdf' && P.cRes) setTimeout(fitZoom, 0); }));
 </script>
 <script type="module">
-import * as PRO from './procore.js?v=20261207d';
-import {xlsx, save} from './xlsxw.js?v=20261207d';
-import {parsePDF, parsePCF, combine} from './imcore.js?v=20261207d';
+import * as PRO from './procore.js?v=20261207e';
+import {xlsx, save} from './xlsxw.js?v=20261207e';
+import {parsePDF, parsePCF, combine} from './imcore.js?v=20261207e';
 window.__proGate = what => PRO.gate(what);
 const $$ = s => document.querySelector(s);
 const day = () => new Date().toLocaleDateString('en-GB');
