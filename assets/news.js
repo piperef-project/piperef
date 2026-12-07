@@ -1,6 +1,7 @@
 /* What's new: a small card shown once per release, bottom right. Newest first; bump nothing else, the first id is the release. */
 (function(){
 const NEWS=[
+{id:'2026-12-07a',date:'7 Dec 2026',tag:'New tool',title:'Flange identifier',text:'Measured an old flange? Enter OD, bolt circle, bolt count and hole size to find its ASME B16.5 or B16.47 size and class. With a how-to-measure guide and printable checklist.',href:'flange-identifier.html'},
 {id:'2026-12-06r',date:'6 Dec 2026',tag:'Pro',title:'Check isometrics against the P&ID',text:'In P&ID take-off, drop the isometrics for the lines and see size, piping class, valve and tag mismatches line by line.',href:'pid-takeoff.html'},
 {id:'2026-12-06q',date:'6 Dec 2026',tag:'New tool',title:'Iso MTO extractor',text:'Drop isometric PDFs or PCF files and get one combined MTO: pipe in metres, fittings, flanges, valves, gaskets and bolts by size, split shop and field.',href:'iso-mto.html'},
 {id:'2026-12-06p',date:'6 Dec 2026',tag:'New',title:'Pipe Ref Pro',text:'Everything stays free. Pro adds an Excel calculator pack, a CAD symbol library, Excel reports and saved workspaces for the P&ID take-off, spec assistant and iso compare. ₹199 a month or ₹1,499 a year.',href:'pro.html'},

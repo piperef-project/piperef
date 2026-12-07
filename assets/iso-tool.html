@@ -1288,9 +1288,9 @@ window.addEventListener('resize', () => { if (Q.res && !$('#tab-pcf').classList.
 $$('.tab').forEach(t => t.addEventListener('click', () => { if (t.dataset.tab === 'pcf' && Q.res) setTimeout(fitIso, 0); if (t.dataset.tab === 'pdf' && P.cRes) setTimeout(fitZoom, 0); }));
 </script>
 <script type="module">
-import * as PRO from './procore.js?v=20261207e';
-import {xlsx, save} from './xlsxw.js?v=20261207e';
-import {parsePDF, parsePCF, combine} from './imcore.js?v=20261207e';
+import * as PRO from './procore.js?v=20261207f';
+import {xlsx, save} from './xlsxw.js?v=20261207f';
+import {parsePDF, parsePCF, combine} from './imcore.js?v=20261207f';
 window.__proGate = what => PRO.gate(what);
 const $$ = s => document.querySelector(s);
 const day = () => new Date().toLocaleDateString('en-GB');
