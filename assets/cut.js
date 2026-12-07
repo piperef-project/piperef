@@ -1,6 +1,8 @@
 /* Pipe cut length: centre-to-centre (or to face of flange) minus fitting take-outs and weld gaps, with a cut list.
    Globals from app.js: BW, BWN, SW, SWN, FL, CLASSES, PIPEMAP, store. Fitting dimensions: ASME B16.9, B16.11, B16.5. */
 (function(){
+const proXlsx=async(title,rows,file)=>{const PRO=await import('./procore.js?v=20261207d');if(!PRO.gate('Excel download'))return;const X=await import('./xlsxw.js?v=20261207d');X.save(X.xlsx([{name:title.slice(0,31),title,rows}],{title}),file);};
+
 const P=document.getElementById('p-cut');if(!P)return;
 if(!document.getElementById('cut-css')){const st=document.createElement('style');st.id='cut-css';st.textContent=`
 #p-cut .cl-g{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:18px;align-items:start}
@@ -142,7 +144,7 @@ function render(){
   ${LIST.length?`<div class="cl-lw"><table class="cl-lt"><thead><tr><th>#</th><th>Mark</th><th>NPS</th><th>End A</th><th>End B</th><th style="text-align:right">Dimension, mm</th><th style="text-align:right">Cut, mm</th><th style="text-align:right">Cut, in</th><th></th></tr></thead><tbody>
   ${LIST.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.lbl||'')}</td><td>${esc(x.n)}</td><td>${esc(x.a)}</td><td>${esc(x.b)}</td><td class="n">${mm1(x.cc)}</td><td class="n"><b>${mm1(x.cut)}</b></td><td class="n">${frac(x.cut/IN)}</td><td class="x"><button type="button" data-del="${i}" aria-label="Remove piece ${i+1}">×</button></td></tr>`).join('')}
   </tbody></table></div>
-  <div class="cl-btns"><button class="cl-btn" type="button" data-a="csv">Download CSV</button><button class="cl-btn" type="button" data-a="copy">Copy table</button><button class="cl-btn" type="button" data-a="print">Print</button><button class="cl-btn" type="button" data-a="clear">Clear list</button></div>`
+  <div class="cl-btns"><button class="cl-btn" type="button" data-a="xlsx">Download Excel<span class="pro-tag">PRO</span></button><button class="cl-btn" type="button" data-a="copy">Copy table</button><button class="cl-btn" type="button" data-a="print">Print</button><button class="cl-btn" type="button" data-a="clear">Clear list</button></div>`
   :`<p class="cl-empty">Pieces you add appear here, with totals per size. The list stays in this browser only.</p>`}
  </div></section>`;
  bind();}
@@ -158,7 +160,7 @@ function bind(){
  P.querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>{const a=b.dataset.a,r=calc();
   if(a==='add'&&!r.err&&r.cut>0){LIST.push({lbl:S.lbl,n:S.n,a:lab(S.a)+(S.a==='cus'?' '+S.ca+' mm':''),b:lab(S.b)+(S.b==='cus'?' '+S.cb+' mm':''),cc:r.cc,cut:r.cut});S.lbl='';save();render();}
   if(a==='chat'&&window.shareChat)window.shareChat({title:`Pipe cut length, NPS ${S.n}`,sub:`${lab(S.a)} to ${lab(S.b)}`,rows:[['Dimension',mm1(r.cc)+' mm'],['Take-outs',mm1(r.A.to)+' + '+mm1(r.B.to)+' mm'],['Weld gaps',mm1(r.A.gap+r.B.gap)+' mm'],['Cut length',mm1(r.cut)+' mm ('+frac(r.cut/IN)+')']],note:'ASME B16.9 / B16.11 / B16.5 take-outs. Check against your fabrication procedure.'});
-  if(a==='csv'){const csv=rows().map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');const u=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),l=document.createElement('a');l.href=u;l.download='cut-list.csv';document.body.appendChild(l);l.click();setTimeout(()=>{URL.revokeObjectURL(u);l.remove();},500);}
+  if(a==='xlsx')proXlsx('Pipe cut list',rows(),'cut-list.xlsx');
   if(a==='copy'){const t=rows().map(r=>r.join('\t')).join('\n');navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy table',1500);});}
   if(a==='print')window.print();
   if(a==='clear'&&confirmClear(b)){LIST=[];save();render();}}));}

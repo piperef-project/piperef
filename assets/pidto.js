@@ -1,11 +1,11 @@
 /* P&ID take-off: load a PDF P&ID, teach each symbol once, find them all, trace the lines and count per line number.
    Everything runs in the browser; the PDF never leaves the computer. Engine in pidcore.js, PDF reading by pdf.js (Apache-2.0). */
-import {extract,makeTemplate,findAll,guessPipeW,trace} from './pidcore.js?v=20261207c';
-import * as PRO from './procore.js?v=20261207c';
-import {xlsx,save as saveFile} from './xlsxw.js?v=20261207c';
-import {parsePDF as isoPDF,parsePCF as isoPCF} from './imcore.js?v=20261207c';
+import {extract,makeTemplate,findAll,guessPipeW,trace} from './pidcore.js?v=20261207d';
+import * as PRO from './procore.js?v=20261207d';
+import {xlsx,save as saveFile} from './xlsxw.js?v=20261207d';
+import {parsePDF as isoPDF,parsePCF as isoPCF} from './imcore.js?v=20261207d';
 const P=document.getElementById('p-pidto');
-const V='20261207c';
+const V='20261207d';
 if(!document.getElementById('pt-css')){const st=document.createElement('style');st.id='pt-css';st.textContent=`
 #p-pidto .pt-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
 #p-pidto .pt-note svg{flex:none;width:18px;height:18px;margin-top:1px;stroke:#147A4A;fill:none;stroke-width:2}
@@ -260,12 +260,12 @@ function results(){const R=P.querySelector('#ptRes');if(!R)return;const rows=mer
   <label>Class for MTO<select id="ptCls">${['150','300','600','900','1500','2500'].map(c=>`<option${c===S.cls?' selected':''}>${c}</option>`).join('')}</select></label><label>Schedule for MTO<select id="ptSch">${['10','20','40','STD','80','XS','160','XXS'].map(c=>`<option${c===S.sch?' selected':''}>${c}</option>`).join('')}</select></label>
   <label style="flex-direction:row;align-items:center;gap:8px;align-self:flex-end;height:36px"><input type="checkbox" id="ptSw"${S.sw?' checked':''}> Valves 1½" and smaller are socket welded (no flanges)</label></div>
  <p style="font-size:13px;color:var(--muted);margin:0 0 10px">Flanges: 2 per flanged item and 1 per equipment connection. Elbows: length ÷ the elbow spacing. Spools: length ÷ spool length, plus one per flanged item.</p>
- <div class="pt-bar"><button class="pt-b pri" id="ptMto" type="button">Send to MTO calculator</button><button class="pt-b" id="ptCsv" type="button">Download CSV</button><button class="pt-b" id="ptXlsx" type="button">Download Excel${PRO.tag()}</button></div><p class="pt-msg" id="ptMsg2"></p>`;
+ <div class="pt-bar"><button class="pt-b pri" id="ptMto" type="button">Send to MTO calculator</button><button class="pt-b" id="ptXlsx" type="button">Download Excel${PRO.tag()}</button></div><p class="pt-msg" id="ptMsg2"></p>`;
  R.querySelectorAll('tbody tr').forEach(tr=>tr.onclick=e=>{if(e.target.tagName==='INPUT')return;sel=sel===tr.dataset.tag?null:tr.dataset.tag;const pgs=merged().find(r=>r.tag===sel);if(pgs&&!pgs.pages.has(pg)){showPage([...pgs.pages][0]);}results();overlay();});
  R.querySelectorAll('[data-len]').forEach(i=>i.onchange=()=>{const v=i.value===''?undefined:+i.value;if(v==null)delete S.len[i.dataset.len];else S.len[i.dataset.len]=v;sv('pidto_len',S.len);results();});
  const on=(id,k,key,f=v=>v)=>{const e=R.querySelector('#'+id);e.onchange=()=>{S[k]=f(e.type==='checkbox'?e.checked:e.value);sv(key,S[k]);results();};};
  on('ptElb','elb','pidto_elb',Number);on('ptSp','spool','pidto_spool',Number);on('ptCls','cls','pidto_cls');on('ptSch','sch','pidto_sch');on('ptSw','sw','pidto_sw');
- chkRender();R.querySelector('#ptCsv').onclick=()=>csv(rows,kinds);R.querySelector('#ptXlsx').onclick=()=>{if(PRO.gate('Excel download'))excel(rows,kinds);};R.querySelector('#ptMto').onclick=()=>toMto(rows);}
+ chkRender();R.querySelector('#ptXlsx').onclick=()=>{if(PRO.gate('Excel download'))excel(rows,kinds);};R.querySelector('#ptMto').onclick=()=>toMto(rows);}
 function csv(rows,kinds){const h=['Line','NPS',...kinds.map(k=>KN[k]),'Tees','Equipment ends','Open ends','Flanges (est.)','Length m','Elbows (est.)','Spools (est.)','Pages'];
  const L=[`# P&ID take-off from ${fileName||'drawing'} (piperef.net). Estimates: elbows 1 per ${S.elb} m, spools ${S.spool} m.`,h.join(',')].concat(rows.map(r=>{const e=est(r);return [r.tag,e.nps,...kinds.map(k=>r.k[k]||0),r.tee+r.cross,r.eq,r.open,e.fl,e.L||'',e.elb??'',e.sp??'',[...r.pages].join(' ')].map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',');}));
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+L.join('\n')],{type:'text/csv'}));a.download=(fileName.replace(/\.pdf$/i,'')||'pid')+'-takeoff.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}

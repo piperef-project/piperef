@@ -1,5 +1,5 @@
 /* Pipe Ref Pro page: plans, Razorpay checkout, Pro key entry, member downloads. */
-import * as PRO from './procore.js?v=20261207c';
+import * as PRO from './procore.js?v=20261207d';
 const P = document.getElementById('p-pro');
 const API = 'https://shop.piperef.net/api/pro';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -64,7 +64,7 @@ function render() {
    <tr><td>Every calculator, table, guide and 3D viewer on screen</td><td>${Y}</td><td class="pro">${Y}</td></tr>
    <tr><td>Calculators as Excel workbooks with live formulas</td><td>${N}</td><td class="pro">${Y} <small>for every calculator</small></td></tr>
    <tr><td>CAD symbol library for P&amp;IDs and isometrics</td><td>${N}</td><td class="pro">${Y} <small>56 blocks, DXF to DWG</small></td></tr>
-   <tr><td>P&amp;ID take-off export</td><td>CSV</td><td class="pro">Formatted Excel</td></tr>
+   <tr><td>P&amp;ID take-off, iso MTO and cut list downloads</td><td>On screen</td><td class="pro">Excel</td></tr>
    <tr><td>Spec assistant results</td><td>On screen</td><td class="pro">Excel download</td></tr>
    <tr><td>Iso compare results</td><td>On screen</td><td class="pro">Excel report and marked-up image</td></tr>
    <tr><td>Save work and reopen it later</td><td>${N}</td><td class="pro">${Y} <small>take-off, spec, iso</small></td></tr>

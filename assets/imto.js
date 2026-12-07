@@ -1,10 +1,10 @@
 /* Iso MTO extractor: read the material list (BOM) printed on isometric PDFs, or the components in PCF files,
    and build one combined MTO. Everything runs in the browser; files are never uploaded. PDF text by pdf.js (Apache-2.0). */
-import * as PRO from './procore.js?v=20261207c';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261207c';
-import {parsePDF, parsePCF, combine, ORDER} from './imcore.js?v=20261207c';
+import * as PRO from './procore.js?v=20261207d';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261207d';
+import {parsePDF, parsePCF, combine, ORDER} from './imcore.js?v=20261207d';
 const P = document.getElementById('p-imto');
-const V = '20261207c';
+const V = '20261207d';
 if (!document.getElementById('im-css')) { const st = document.createElement('style'); st.id = 'im-css'; st.textContent = `
 #p-imto .im-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
 #p-imto .im-note svg{flex:none;width:18px;height:18px;margin-top:1px;stroke:#147A4A;fill:none;stroke-width:2}
@@ -55,7 +55,7 @@ function render() {
   else body = `<table><thead>${th}</thead><tbody>${lines.map(l => `<tr class="grp"><td colspan="${S.split ? 8 : 7}">Line ${esc(l)}</td></tr>` + combine(rows.filter(r => r.line === l), S.split).map(tr).join('')).join('')}</tbody></table>`;
   R.innerHTML = `${kpi}
    <div class="im-bar" style="margin-top:16px"><label class="im-chk"><input type="checkbox" id="imSplit" ${S.split ? 'checked' : ''}> Split shop and field materials</label>
-    <button type="button" class="im-b" id="imCsv">Download CSV</button><button type="button" class="im-b pri" id="imXlsx">Download Excel${PRO.tag()}</button></div>
+    <button type="button" class="im-b pri" id="imXlsx">Download Excel${PRO.tag()}</button></div>
    ${assumed ? '<p class="im-msg" style="font-size:13px">Where an iso does not say shop or field, valves, gaskets, bolts, supports and inline items are counted as field (erection) and everything else as shop.</p>' : ''}
    <div class="im-tabs" role="tablist"><button type="button" role="tab" data-tab="all" class="${S.tab === 'all' ? 'on' : ''}">Combined MTO</button><button type="button" role="tab" data-tab="line" class="${S.tab === 'line' ? 'on' : ''}">By line</button></div>
    <div class="im-tw">${body}</div>`;
@@ -105,7 +105,6 @@ P.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.rm) { S.files.splice(+b.dataset.rm, 1); render(); }
   else if (b.dataset.tab) { S.tab = b.dataset.tab; render(); }
-  else if (b.id === 'imCsv') csv();
   else if (b.id === 'imXlsx') { if (PRO.gate('The Excel MTO download')) excel(); }
   else if (b.id === 'imClear') { S.files = []; render(); }
   else if (b.id === 'imSample') (async () => { const names = ['sample-iso-100-P-1001.pdf', 'sample-iso-100-P-1002.pcf'];

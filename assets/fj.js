@@ -1,6 +1,8 @@
 /* Flange joint assembly: section of two B16.5 weld neck RF flanges with gasket and stud, bolt length build-up,
    flange gap, target torque and the PCC-1 legacy tightening sequence. Globals from app.js: U, SEL, setSel, store, seg, bindSeg, tbl, DN, flRow, odmm, CLASSES, N20. */
 (function(){
+const proXlsx=async(title,rows,file)=>{const PRO=await import('./procore.js?v=20261207d');if(!PRO.gate('Excel download'))return;const X=await import('./xlsxw.js?v=20261207d');X.save(X.xlsx([{name:title.slice(0,31),title,rows}],{title}),file);};
+
 const P=document.getElementById('p-fj');if(!P)return;
 if(!document.getElementById('fj-css')){const st=document.createElement('style');st.id='fj-css';st.textContent=`
 #p-fj .fj-ctrl{display:flex;flex-wrap:wrap;gap:14px 18px;margin:16px 0 14px;align-items:flex-end}
@@ -151,7 +153,7 @@ const tb=(h,rows)=>`<table class="fj-t"><thead><tr>${h.map(x=>`<th>${x}</th>`).j
 const fm=x=>U==='mm'?`${(Math.round(x*10)/10).toString()} mm`:`${(x/25.4).toFixed(2)}″`;
 const nm=x=>Math.round(x);
 function render(){
- if(is47()&&!window.B1647){P.innerHTML='<p class="note">Loading B16.47 data…</p>';import('./b1647.js?v=20261207c').then(render).catch(()=>{S.std='165';render();});return;}
+ if(is47()&&!window.B1647){P.innerHTML='<p class="note">Loading B16.47 data…</p>';import('./b1647.js?v=20261207d').then(render).catch(()=>{S.std='165';render();});return;}
  if(is47()&&!CL47[S.std].includes(S.cls))S.cls=CL47[S.std][0];
  if(is47()&&GK[S.gk].ring)S.gk='sw';
  if(!is47()&&!CLASSES.includes(S.cls))S.cls='300';
@@ -236,10 +238,10 @@ function fullTable(){const R=tableRows(),ring=GK[S.gk].ring&&!is47();
  return `<div class="fj-card" style="margin-top:18px"><h3>Full bolt table, ${is47()?'B16.47 Series '+S.std:'B16.5'} Class ${S.cls}</h3>
   <p>${GK[S.gk].n} · ${BM[S.bm].n} · ${S.pct}% of yield · K ${S.k} · ${S.pr} threads past each nut. Stud lengths rounded up to 5 mm.</p>
   <div style="overflow-x:auto">${tb(['NPS','DN','Studs',...(ring?['Ring']:[]),'Stud length','Torque N·m','ft·lb'],R.map(o=>`<tr><td>${o.x}</td><td style="text-align:left">${o.dn}</td><td>${o.b}</td>${ring?`<td>${o.ring}</td>`:''}<td>${fm(o.L)}</td><td>${nm(o.Tn)}</td><td>${nm(o.T)}</td></tr>`))}</div>
-  <div style="margin-top:10px"><button class="fj-dl" id="fjCsv" type="button">Download CSV</button></div></div>`;}
+  <div style="margin-top:10px"><button class="fj-dl" id="fjCsv" type="button">Download Excel<span class="pro-tag">PRO</span></button></div></div>`;}
 function csv(){const R=tableRows(),ring=GK[S.gk].ring&&!is47(),h=['NPS','DN','Studs',...(ring?['Ring']:[]),'Stud length mm','Torque N·m','Torque ft·lb'];
- const lines=[`# Flange joint bolt table, ${is47()?'ASME B16.47 Series '+S.std:'ASME B16.5'} Class ${S.cls}, ${GK[S.gk].n}, ${BM[S.bm].n}, ${S.pct}% yield, K ${S.k} (piperef.net)`,h.join(',')].concat(R.map(o=>[o.x,o.dn,o.b,...(ring?[o.ring]:[]),Math.round(o.L),nm(o.Tn),nm(o.T)].map(v=>`"${v}"`).join(',')));
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv'}));a.download=`flange-bolts-${is47()?'B1647'+S.std:'B165'}-class${S.cls}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
+ const t=`Flange joint bolt table, ${is47()?'ASME B16.47 Series '+S.std:'ASME B16.5'} Class ${S.cls}, ${GK[S.gk].n}, ${BM[S.bm].n}, ${S.pct}% yield, K ${S.k}`;
+ proXlsx(t,[h,...R.map(o=>[o.x,o.dn,o.b,...(ring?[o.ring]:[]),Math.round(o.L),+nm(o.Tn)||nm(o.Tn),+nm(o.T)||nm(o.T)])],`flange-bolts-${is47()?'B1647'+S.std:'B165'}-class${S.cls}.xlsx`);}
 function keep(f){const y=scrollY;f();render();scrollTo(0,y);}
 function bind(){
  const on=(id,k,key)=>{const e=P.querySelector('#'+id);e.addEventListener(e.tagName==='SELECT'?'change':'change',()=>keep(()=>{S[k]=e.value;sv(key,e.value);}));};
