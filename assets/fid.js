@@ -10,10 +10,10 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 /* Pro site survey: a list of identified flanges, kept in this browser, exported to Excel */
 const SK='piperef-fid-survey';let SV=[];try{SV=JSON.parse(localStorage.getItem(SK)||'[]')||[]}catch(e){}
 const svSave=()=>{try{localStorage.setItem(SK,JSON.stringify(SV))}catch(e){}};
-let PRO=null;const pro=()=>PRO?Promise.resolve(PRO):import('./procore.js?v=20261207f').then(m=>(PRO=m));
+let PRO=null;const pro=()=>PRO?Promise.resolve(PRO):import('./procore.js?v=20261207g').then(m=>(PRO=m));
 const isPro=()=>{try{const v=JSON.parse(localStorage.getItem('piperef-pro')||'null');return !!(v&&v.key&&v.exp>Date.now()&&!v.revoked)}catch(e){return false}};
 let B47=window.B1647||null;
-if(!B47){const s=document.createElement('script');s.src=new URL('./b1647.js?v=20261207f',import.meta.url).href;s.onload=()=>{B47=window.B1647;render();};document.head.appendChild(s);}
+if(!B47){const s=document.createElement('script');s.src=new URL('./b1647.js?v=20261207g',import.meta.url).href;s.onload=()=>{B47=window.B1647;render();};document.head.appendChild(s);}
 function table(){const out=[];
  Object.keys(FL).forEach(cls=>{const f=FL[cls];f.nps.forEach((n,i)=>{if(f.O[i]==null)return;out.push({std:'ASME B16.5',cls,nps:n,O:f.O[i],BC:f.BC[i],n:f.n[i],hole:fr(f.d[i])+0.125,tf:f.tf[i]});});});
  if(B47)['A','B'].forEach(ser=>{Object.keys(B47[ser]||{}).forEach(cls=>{B47[ser][cls].forEach(r=>{out.push({std:'ASME B16.47 Series '+ser,cls,nps:String(r[0]),O:r[1],BC:r[7],n:r[8],hole:r[9],tf:r[2]});});});});
@@ -50,6 +50,11 @@ function printList(){const w=window.open('','_blank');if(!w)return;
  <table>${CHECK.map(r=>`<tr><td>${esc(r[0])}</td><td>&nbsp;</td></tr>`).join('')}</table>
  <p class="f">Measured by ____________________ Date ____________ · Enter the values at piperef.net to find the matching ASME B16.5 / B16.47 flange.</p>`);
  w.document.close();w.focus();setTimeout(()=>w.print(),300);}
+function resHTML(R){return `<section class="fi-card fi-res" aria-live="polite"><h2>Closest matches</h2>${!R?'<p class="fi-empty">Enter at least the outside diameter or the bolt circle.</p>':`
+  ${(()=>{const t=R[0],c=conf(t);return `<div class="fi-top"><span class="fi-tag ${c[1]}">${c[0]}</span><p>This looks like a <b>${esc(t.nps)}" Class ${esc(t.cls)}</b> flange to <b>${esc(t.std)}</b>.</p>${c[2]===2?'<p class="fi-warn">No close ASME match. It may be EN 1092-1 (PN), JIS B2220, AWWA or an old or special flange. Check the markings on the rim.</p>':c[2]===1?'<p class="fi-note">Close, but not exact. Re-measure, and check the rim markings: EN 1092-1 (PN) flanges can be within a few millimetres of ASME sizes.</p>':''}${S.face==='RTJ'?'<p class="fi-note">RTJ: check the ring number stamped on the rim (e.g. R45) against ASME B16.20.</p>':''}${S.face==='FF'&&+t.cls>150?'<p class="fi-note">Flat face above Class 150 is unusual: check whether the raised face was machined off.</p>':''}</div>`;})()}
+  <div class="fi-tw"><table><thead><tr><th>Flange</th><th>OD</th><th>Bolt circle</th><th>Bolts</th><th>Hole</th><th>Thickness</th></tr></thead><tbody>
+  ${R.map((r,i)=>`<tr${i===0?' class="fi-best"':''}><td><b>${esc(r.nps)}" Class ${esc(r.cls)}</b><br><small>${esc(r.std)}</small></td><td>${fmt(r.O)} ${dev(S.od,r.O)}</td><td>${fmt(r.BC)} ${dev(S.bc,r.BC)}</td><td>${r.n}${+S.n!==r.n?' <span class="fi-bad">≠</span>':''}</td><td>${fmt(r.hole)} ${dev(S.hole,r.hole)}</td><td>${fmt(r.tf)} ${dev(S.tf,r.tf)}</td></tr>`).join('')}
+  </tbody></table></div><p class="fi-tip">Values in ${unit()}. Small numbers show your measurement minus the standard. B16.5 hole = bolt diameter + 1/8 in; thickness excludes the raised face.</p>`}</section>`;}
 function render(){const R=match();
  const inp=(k,l,h)=>`<label class="fi-f"><span>${l} <small>(${unit()})</small></span><input type="number" inputmode="decimal" min="0" step="any" data-k="${k}" value="${esc(S[k])}" placeholder="${h}"></label>`;
  P.innerHTML=`<div class="phead"><div><h1>Flange identifier</h1><p>Measure an existing flange and find which ASME B16.5 or B16.47 flange it is: size, class and series, with the closest matches.</p></div></div>
@@ -60,11 +65,7 @@ function render(){const R=match();
   ${inp('hole','C  Bolt-hole diameter',S.u==='mm'?'e.g. 22':'e.g. 0.88')}${inp('tf','D  Thickness (optional)',S.u==='mm'?'e.g. 37':'e.g. 1.44')}
   <label class="fi-f"><span>E  Facing</span><select data-k="face">${[['RF','Raised face (RF)'],['FF','Flat face (FF)'],['RTJ','Ring type joint (RTJ)']].map(([v,l])=>`<option value="${v}"${S.face===v?' selected':''}>${l}</option>`).join('')}</select></label></div>
   <p class="fi-tip">Bolt circle: on an even bolt count, measure from the centre of one hole to the centre of the opposite hole. Odd count or hard to reach: measure the centre-to-centre spacing of two neighbouring holes, then bolt circle = spacing × count ÷ π.</p></section>
- <section class="fi-card fi-res" aria-live="polite"><h2>Closest matches</h2>${!R?'<p class="fi-empty">Enter at least the outside diameter or the bolt circle.</p>':`
-  ${(()=>{const t=R[0],c=conf(t);return `<div class="fi-top"><span class="fi-tag ${c[1]}">${c[0]}</span><p>This looks like a <b>${esc(t.nps)}" Class ${esc(t.cls)}</b> flange to <b>${esc(t.std)}</b>.</p>${c[2]===2?'<p class="fi-warn">No close ASME match. It may be EN 1092-1 (PN), JIS B2220, AWWA or an old or special flange. Check the markings on the rim.</p>':c[2]===1?'<p class="fi-note">Close, but not exact. Re-measure, and check the rim markings: EN 1092-1 (PN) flanges can be within a few millimetres of ASME sizes.</p>':''}${S.face==='RTJ'?'<p class="fi-note">RTJ: check the ring number stamped on the rim (e.g. R45) against ASME B16.20.</p>':''}${S.face==='FF'&&+t.cls>150?'<p class="fi-note">Flat face above Class 150 is unusual: check whether the raised face was machined off.</p>':''}</div>`;})()}
-  <div class="fi-tw"><table><thead><tr><th>Flange</th><th>OD</th><th>Bolt circle</th><th>Bolts</th><th>Hole</th><th>Thickness</th></tr></thead><tbody>
-  ${R.map((r,i)=>`<tr${i===0?' class="fi-best"':''}><td><b>${esc(r.nps)}" Class ${esc(r.cls)}</b><br><small>${esc(r.std)}</small></td><td>${fmt(r.O)} ${dev(S.od,r.O)}</td><td>${fmt(r.BC)} ${dev(S.bc,r.BC)}</td><td>${r.n}${+S.n!==r.n?' <span class="fi-bad">≠</span>':''}</td><td>${fmt(r.hole)} ${dev(S.hole,r.hole)}</td><td>${fmt(r.tf)} ${dev(S.tf,r.tf)}</td></tr>`).join('')}
-  </tbody></table></div><p class="fi-tip">Values in ${unit()}. Small numbers show your measurement minus the standard. B16.5 hole = bolt diameter + 1/8 in; thickness excludes the raised face.</p>`}</section></div>
+ ${resHTML(R)}</div>
  <section class="fi-card fi-sv"><div class="fi-svh"><h2>Site survey<span class="pro-tag">PRO</span></h2><p class="fi-tip" style="margin:0">Identifying many flanges? Add each one with its tag, then download the list as Excel for procurement. The list is saved in this browser.</p></div>
   <div class="fi-svbar"><label class="fi-f" style="flex:1 1 220px"><span>Tag or location</span><input type="text" data-k="tag" value="${esc(S.tag||'')}" placeholder="e.g. P-101A suction"></label>
   <button type="button" class="fi-print" id="fiAdd" ${R?'':'disabled'}>Add this flange to the survey</button></div>
@@ -81,7 +82,9 @@ function render(){const R=match();
   <li><b>Read the rim.</b> Class, size, material and standard are usually stamped there; they confirm the match.</li></ol></div>
   <button type="button" class="fi-print" id="fiPrint">Print the measurement checklist</button></section>`;
 }
-P.addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;S[k]=e.target.value;save();const a=document.activeElement,pos=a&&a.selectionStart;const id=a&&a.dataset.k;render();if(id){const n=P.querySelector(`[data-k="${id}"]`);if(n){n.focus();try{if(pos!=null)n.setSelectionRange(pos,pos)}catch(_){}}}});
+P.addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;S[k]=e.target.value;save();if(k==='tag')return;
+ /* update only the results, so the field being typed in keeps its cursor */
+ const R=match(),box=P.querySelector('.fi-res');if(box)box.outerHTML=resHTML(R);const add=P.querySelector('#fiAdd');if(add)add.disabled=!R;});
 P.addEventListener('change',e=>{const k=e.target.dataset.k;if(k&&e.target.tagName==='SELECT'){S[k]=e.target.value;save();render();}});
 P.addEventListener('click',e=>{const u=e.target.closest('[data-u]');if(u&&u.dataset.u!==S.u){['od','bc','hole','tf'].forEach(k=>{const x=parseFloat(S[k]);if(isFinite(x))S[k]=String(u.dataset.u==='mm'?+(x*IN).toFixed(1):+(x/IN).toFixed(3));});S.u=u.dataset.u;save();render();}
  if(e.target.closest('#fiPrint'))printList();
@@ -90,16 +93,16 @@ P.addEventListener('click',e=>{const u=e.target.closest('[data-u]');if(u&&u.data
   S.tag='';save();svSave();render();}
  const d=e.target.closest('[data-del]');if(d){SV.splice(+d.dataset.del,1);svSave();render();}
  if(e.target.closest('#fiClr')&&confirm('Clear all flanges from the survey?')){SV=[];svSave();render();}
- if(e.target.closest('#fiXlsx'))pro().then(m=>{if(!m.gate('The flange survey Excel download'))return;import('./xlsxw.js?v=20261207f').then(X=>{
+ if(e.target.closest('#fiXlsx'))pro().then(m=>{if(!m.gate('The flange survey Excel download'))return;import('./xlsxw.js?v=20261207g').then(X=>{
   X.save(X.xlsx([{name:'Flange survey',title:'Flange site survey (identified to ASME B16.5 / B16.47)',rows:[['#','Tag','NPS','Class','Standard','Match','Units','Outside diameter','Bolt circle','Bolts','Hole','Thickness','Facing','Date'],...SV.map((r,i)=>[i+1,r.tag,r.nps,r.cls,r.std,r.conf,r.u,+r.od||r.od,+r.bc||r.bc,+r.n,+r.hole||r.hole,+r.tf||r.tf||'',r.face,r.at])]},
    {name:'Notes',head:0,rows:[['Made with the Pipe Ref flange identifier (piperef.net).'],['Matches are to ASME B16.5 and B16.47 Series A and B. Confirm against the rim markings before ordering.'],['Strong = OD within 3 mm and bolt circle within 2 mm with the same bolt count; Likely = within 8 mm / 5 mm.']]}],{title:'Flange survey'}),'flange-survey.xlsx');});});});
 if(!document.getElementById('fi-css')){const st=document.createElement('style');st.id='fi-css';st.textContent=`
 #p-fid .fi-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:16px;margin-top:8px}
-@media(max-width:900px){#p-fid .fi-grid{grid-template-columns:1fr}}
+@media(max-width:900px){#p-fid .fi-grid{grid-template-columns:minmax(0,1fr)}}
 #p-fid .fi-card{border:1px solid var(--rule);border-radius:14px;background:var(--sheet);padding:18px 20px}
 #p-fid .fi-card h2{margin:0 0 12px;font-size:17px}
 #p-fid .fi-in{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-#p-fid .fi-f{display:grid;gap:5px;font-size:13.5px;font-weight:600}#p-fid .fi-f small{font-weight:400;color:var(--muted)}
+#p-fid .fi-f{display:grid;gap:5px;align-content:end;font-size:13.5px;font-weight:600}#p-fid .fi-f small{font-weight:400;color:var(--muted)}
 #p-fid .fi-f{min-width:0}#p-fid .fi-f input,#p-fid .fi-f select{width:100%;min-width:0;box-sizing:border-box;height:42px;border:1px solid var(--rule-strong);border-radius:9px;padding:0 10px;font:inherit;font-size:15px;background:var(--sheet);color:var(--ink)}
 #p-fid .fi-seg{display:inline-flex;border:1px solid var(--rule-strong);border-radius:9px;overflow:hidden;margin-bottom:12px}
 #p-fid .fi-seg button{border:0;background:none;padding:8px 16px;font:inherit;font-weight:600;color:var(--ink);cursor:pointer}#p-fid .fi-seg .on{background:var(--accent);color:#fff}
@@ -114,7 +117,7 @@ if(!document.getElementById('fi-css')){const st=document.createElement('style');
 #p-fid .fi-empty{color:var(--muted)}#p-fid .fi-sv{margin-top:16px}#p-fid .fi-svh h2{display:flex;align-items:center;gap:4px}
 #p-fid .fi-svbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:12px}#p-fid .fi-svbar .fi-print{margin-top:0;height:42px}
 #p-fid .fi-print:disabled{opacity:.5;cursor:not-allowed}#p-fid .fi-x{height:34px;padding:0 12px;border:1px solid var(--rule-strong);border-radius:8px;background:var(--sheet);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}#p-fid .fi-guide{margin-top:16px}
-#p-fid .fi-gg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:20px;align-items:start}@media(max-width:900px){#p-fid .fi-gg{grid-template-columns:1fr}}
+#p-fid .fi-gg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:20px;align-items:start}@media(max-width:900px){#p-fid .fi-gg{grid-template-columns:minmax(0,1fr)}}
 #p-fid .fi-guide ol{margin:0;padding-left:20px;line-height:1.6;font-size:14.5px;display:grid;gap:6px}
 #p-fid .fi-print{margin-top:14px;height:40px;padding:0 16px;border-radius:9px;border:1px solid var(--accent);background:var(--accent);color:#fff;font:inherit;font-weight:700;cursor:pointer}
 #p-fid button:focus-visible,#p-fid input:focus-visible,#p-fid select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}`;document.head.appendChild(st);}
