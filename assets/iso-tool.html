@@ -1288,7 +1288,7 @@ window.addEventListener('resize', () => { if (Q.res && !$('#tab-pcf').classList.
 $$('.tab').forEach(t => t.addEventListener('click', () => { if (t.dataset.tab === 'pcf' && Q.res) setTimeout(fitIso, 0); if (t.dataset.tab === 'pdf' && P.cRes) setTimeout(fitZoom, 0); }));
 </script>
 <script type="module">
-import * as PJ from './proj.js?v=20261208f';
+import * as PJ from './proj.js?v=20261209a';
 /* ---- Projects (Pro): pick the old and new isometric from the active project; keep dropped files in it ---- */
 (() => { const host = document.createElement('div'); host.className = 'pjbar'; host.id = 'isoProj';
   const tabs = document.querySelector('#tab-pdf'); if (!tabs) return; PJ.css(); tabs.parentNode.insertBefore(host, tabs);
@@ -1318,9 +1318,9 @@ import * as PJ from './proj.js?v=20261208f';
   document.querySelectorAll('.tab[data-tab]').forEach(t => t.addEventListener('click', () => setTimeout(paint, 0)));
   addEventListener('storage', e => { if (e.key === 'piperef-proj-active' || e.key === 'piperef-pro') paint(); });
   addEventListener('focus', paint); document.addEventListener('proj-change', paint); paint(); })();
-import * as PRO from './procore.js?v=20261208f';
-import {xlsx, save} from './xlsxw.js?v=20261208f';
-import {parsePDF, parsePCF, combine} from './imcore.js?v=20261208f';
+import * as PRO from './procore.js?v=20261209a';
+import {xlsx, save} from './xlsxw.js?v=20261209a';
+import {parsePDF, parsePCF, combine} from './imcore.js?v=20261209a';
 window.__proGate = what => PRO.gate(what);
 const $$ = s => document.querySelector(s);
 const day = () => new Date().toLocaleDateString('en-GB');

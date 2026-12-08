@@ -1338,3 +1338,6 @@ body.no-pro :is(.fi-sv table,#mtOut,#clList,.cl-list,.fj-out,#imRes,#ptRes,#ptCh
 
 .navsub{margin:6px 0 2px;padding:2px 10px 2px 22px;font-size:11.5px;font-weight:650;color:var(--ink-2)}
 .dt-list .dt-sub{padding:12px 18px 6px;font-size:12px;font-weight:700;color:var(--muted);background:var(--paper);border-top:1px solid var(--rule)}.dt-list .dt-sub:first-child{border-top:0}.dt-list .dt-sub+li a{border-top:0}
+
+.dc-hn{margin:8px 0 0;padding:8px 10px;border-radius:10px;font-size:13.5px;line-height:1.45}.dc-hn.ok{background:#ECFDF3;color:#05603A}.dc-hn.no{background:#FEF3F2;color:#912018}
+:root[data-theme=dark] .dc-hn.ok{background:#0B2A1C;color:#A6F4C5}:root[data-theme=dark] .dc-hn.no{background:#2D1512;color:#FECDCA}

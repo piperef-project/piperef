@@ -1,5 +1,5 @@
 /* Daily piping challenge on the homepage. Same question for everyone on a given date; streak kept in this browser only. */
-import {START,Q} from './challenges.js?v=20261208f';
+import {START,Q} from './challenges.js?v=20261209a';
 const N=Q.length,KEY='piperef-daily';
 const [y0,m0,d0]=START.split('-').map(Number);
 const t=new Date(),dayN=Math.floor((Date.UTC(t.getFullYear(),t.getMonth(),t.getDate())-Date.UTC(y0,m0-1,d0))/864e5);
@@ -7,12 +7,16 @@ const qi=n=>((n%N)+N)%N;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}}
 function save(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
-/* Streak with 3 chances: each missed day uses one chance and the streak carries on.
-   Miss more days than chances left and the streak starts again at 1 (with 3 fresh chances). */
-const CH=3;
+/* Hearts: start with 3, up to 5. A right answer earns a heart, a wrong answer or a missed day costs one.
+   A wrong answer keeps the streak (only the heart is lost). Lose the last heart and the streak starts again at 0 with 3 hearts. */
+const CH=3,HMAX=5;
 const missedSince=s=>s.last==null?0:Math.max(0,dayN-s.last-1);
-function chancesLeft(s){const c=s.ch==null?CH:s.ch;return s.last===dayN?c:Math.max(0,c-missedSince(s));}
-function streakNow(s){if(s.last==null)return 0;if(s.last===dayN)return s.streak||0;const c=s.ch==null?CH:s.ch;return missedSince(s)>c?0:(s.streak||0);}
+const heartsOf=s=>Math.min(HMAX,s.ch==null?CH:s.ch);
+/* hearts and streak as they stand today before today's answer (missed days taken off) */
+function standing(s){if(s.last==null)return {h:CH,st:0,reset:false};const c=heartsOf(s);if(s.last===dayN)return {h:c,st:s.streak||0,reset:false};
+  const h=c-missedSince(s);return h<=0?{h:CH,st:0,reset:true}:{h,st:s.streak||0,reset:false};}
+function chancesLeft(s){return standing(s).h;}
+function streakNow(s){return standing(s).st;}
 /* ---- LinkedIn share: a different post and a different note from Pipe Ref for every person and every day ---- */
 const hash=str=>{let h=2166136261;for(const c of str){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
 const pickOf=(arr,seed)=>arr[seed%arr.length];
@@ -31,6 +35,9 @@ function shareText(s,q,ok){const seed=hash((s.uid||'x')+':'+dayN),d=streakNow(s)
   const fill=t=>t.replace(/\{d\}/g,d).replace(/\{days\}/g,days).replace(/\{t\}/g,q.t).replace(/\{q\}/g,q.q).replace(/\{c\}/g,s.correct||0).replace(/\{p\}/g,s.played||0);
   return [fill(pickOf(d<=1?(ok?FIRST_OK:FIRST_NO):(ok?OK_OPEN:NO_OPEN),seed)),fill(pickOf(MID,seed>>>3)),MILE[d]?MILE[d]:fill(pickOf(ACC,seed>>>5)),fill(pickOf(CTA,seed>>>7)),pickOf(TAGS,seed>>>9)].join('\n\n');}
 function praise(s,ok){const seed=hash((s.uid||'x')+'|'+dayN),d=streakNow(s);return (MILE[d]?MILE[d]+' ':'')+pickOf(ok?PRAISE_OK:PRAISE_NO,seed>>>2);}
+function heartNote(s){const x=s.hd;if(!x||x.day!==dayN)return '';const h=heartsOf(s);
+  const t=x.r?`<b>Out of hearts.</b> Your streak starts again, with ${CH} fresh hearts.`:x.d>0?`<b>+1 heart.</b> You now have ${h} of ${HMAX}.`:x.d<0?`<b>−1 heart.</b> ${h} left. Your streak is safe; answer tomorrow’s question right to win the heart back.`:`<b>Hearts full</b> (${HMAX} of ${HMAX}).`;
+  return `<p class="dc-hn ${x.r||x.d<0?'no':'ok'}">${t}</p>`;}
 export function mount(root){
   const card=root.querySelector('#dcCard'),stats=root.querySelector('#dcStats');
   let open=false;
@@ -45,14 +52,14 @@ export function mount(root){
      <h2 class="dc-q">${esc(q.q)}</h2>
      <div class="dc-opts">${q.o.map((o,i)=>{let c='';if(done){if(i===q.a)c=' ok';else if(i===pick)c=' no';}
        return `<button type="button" class="dc-opt${c}" data-i="${i}" ${done?'disabled':''}><span>${esc(o)}</span>${done&&i===q.a?'<em>Correct</em>':done&&i===pick?'<em>Not this one</em>':''}</button>`;}).join('')}</div>
-     ${done?`<div class="dc-ans"><b class="${pick===q.a?'ok':'no'}">${pick===q.a?'Right!':'Not quite.'} The answer is: ${esc(q.o[q.a])}.</b><p>${esc(q.e)}</p>
+     ${done?`<div class="dc-ans"><b class="${pick===q.a?'ok':'no'}">${pick===q.a?'Right!':'Not quite.'} The answer is: ${esc(q.o[q.a])}.</b><p>${esc(q.e)}</p>${heartNote(s)}
        <div class="dc-links">${q.g?`<a class="dc-btn" href="${q.g}">Read the guide</a>`:''}<a class="dc-btn alt" href="${q.k}">Open the tool</a></div>
        <div class="dc-share"><p class="dc-praise"><b>Pipe Ref says:</b> ${esc(praise(s,pick===q.a))}</p>
         <div class="dc-links"><button type="button" class="dc-btn dc-li" data-share="li"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4.98 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM3 9h4v12H3zM9 9h3.8v1.7h.1c.5-1 1.8-2 3.7-2 4 0 4.7 2.6 4.7 6V21h-4v-5.6c0-1.3 0-3-1.9-3s-2.1 1.4-2.1 2.9V21H9z"/></svg>Share on LinkedIn</button><button type="button" class="dc-btn alt" data-share="copy">Copy post</button></div>
         <p class="dc-shmsg" aria-live="polite"></p></div>
        <p class="dc-next">Come back tomorrow for the next one.</p></div>`:'<p class="dc-hint">Pick an answer. No sign-up needed.</p>'}`;
     const st=streakNow(s);
-    const cl=chancesLeft(s);if(stats)stats.innerHTML=`<div class="dc-stat"><span>Your streak</span><b>${st} ${st===1?'day':'days'}</b></div><div class="dc-stat"><span>Answered right</span><b>${s.correct||0} of ${s.played||0}</b></div><div class="dc-stat" title="Each missed day uses one chance. Miss more and the streak starts again at 1."><span>Chances left</span><b class="dc-ch" aria-label="${cl} of 3 chances left">${'♥'.repeat(cl)}<i>${'♥'.repeat(CH-cl)}</i></b></div>`;
+    const cl=chancesLeft(s);if(stats)stats.innerHTML=`<div class="dc-stat"><span>Your streak</span><b>${st} ${st===1?'day':'days'}</b></div><div class="dc-stat"><span>Answered right</span><b>${s.correct||0} of ${s.played||0}</b></div><div class="dc-stat" title="A right answer earns a heart (up to ${HMAX}). A wrong answer or a missed day costs one. Lose the last heart and the streak starts again."><span>Hearts</span><b class="dc-ch" aria-label="${cl} of ${HMAX} hearts">${'♥'.repeat(cl)}<i>${'♥'.repeat(HMAX-cl)}</i></b></div>`;
   }
   card.addEventListener('click',e=>{const sh=e.target.closest('[data-share]');if(sh){const st=load(),pk=(st.ans||{})[dayN];if(pk===undefined)return;const txt=shareText(st,q,pk===q.a),m=card.querySelector('.dc-shmsg');
       const copy=()=>navigator.clipboard?navigator.clipboard.writeText(txt).then(()=>true,()=>false):Promise.resolve(false);
@@ -66,7 +73,11 @@ export function mount(root){
       try{window.dataLayer&&window.dataLayer.push({event:'daily_share',method:sh.dataset.share});}catch(_){}return;}
     if(e.target.closest('.dc-fold')){open=true;render();return;}if(e.target.closest('.dc-hide')){open=false;render();return;}const b=e.target.closest('.dc-opt');if(!b||b.disabled)return;
     const s=load();s.ans=s.ans||{};if(s.ans[dayN]!==undefined)return;if(!s.uid)s.uid=Math.random().toString(36).slice(2,10);
-    const i=+b.dataset.i;{/* a right answer adds a day; a wrong answer keeps the streak as it is (the day still counts as played, so no chance is used) */const c=s.ch==null?CH:s.ch,m=missedSince(s),add=i===q.a?1:0;if(s.last!=null&&m>c){s.streak=add;s.ch=CH;}else{s.streak=(s.streak||0)+add;s.ch=c-m;}}s.last=dayN;s.played=(s.played||0)+1;if(i===q.a)s.correct=(s.correct||0)+1;
+    const i=+b.dataset.i;{/* misses since the last answer cost hearts first; then a right answer adds a day and a heart, a wrong answer costs a heart */
+      const p=standing(s),ok=i===q.a;let h=p.h,st=p.st,r=false,d=0;
+      if(ok){st+=1;if(h<HMAX){h+=1;d=1;}}else{h-=1;d=-1;if(h<=0){st=0;h=CH;r=true;}}
+      s.streak=st;s.ch=h;s.hd={day:dayN,d,r};}
+    s.last=dayN;s.played=(s.played||0)+1;if(i===q.a)s.correct=(s.correct||0)+1;
     s.ans[dayN]=i;const ks=Object.keys(s.ans).map(Number).sort((a,b)=>b-a);ks.slice(14).forEach(k=>delete s.ans[k]);save(s);open=true;render();});
   render();
 }

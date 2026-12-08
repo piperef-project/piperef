@@ -1,12 +1,12 @@
 /* P&ID revision compare: load Rev A and Rev B (multi-sheet CAD PDFs), pair sheets by drawing number,
    overlay them (red = removed, green = added), cloud each change and list changed lines, valves, instruments,
    equipment and notes. Everything runs in the browser; files are never uploaded. PDF reading by pdf.js (Apache-2.0). */
-import * as PRO from './procore.js?v=20261208f';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261208f';
-import {lib, readPage, U, LINE1, LINE2, dwgNo} from './pidtext.js?v=20261208f';
-import * as PJ from './proj.js?v=20261208f';
+import * as PRO from './procore.js?v=20261209a';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261209a';
+import {lib, readPage, U, LINE1, LINE2, dwgNo} from './pidtext.js?v=20261209a';
+import * as PJ from './proj.js?v=20261209a';
 const P = document.getElementById('p-pidc');
-const V = '20261208f';
+const V = '20261209a';
 if (!document.getElementById('pc-css')) { const st = document.createElement('style'); st.id = 'pc-css'; st.textContent = `
 #p-pidc [hidden]{display:none!important}
 #p-pidc .pc-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
