@@ -13,13 +13,19 @@ export const VALVES = [
   {key: 'bv3d', id: 'ball', name: 'Ball valve', page: 'ball-valve-3d.html'},
   {key: 'pv3d', id: 'plug', name: 'Plug valve', page: 'plug-valve-3d.html'},
   {key: 'bfv3d', id: 'bfy', name: 'Butterfly valve', page: 'butterfly-valve-3d.html'}];
+/* other How it works models, shown in the switcher */
+const MORE = [{key: 'cp3d', id: 'pump', name: 'Centrifugal pump', page: 'centrifugal-pump-3d.html'}];
 
+/* the switcher above each model: valves in one row, pumps in another */
+function switcher(cur, onSwitch) { const pill = v => v.id === cur ? `<span class="on" aria-current="page" style="height:32px;display:inline-flex;align-items:center;padding:0 12px;border-radius:99px;font-size:13px;font-weight:650">${v.name}</span>` : onSwitch ? `<button type="button" data-sw="${v.id}">${v.name}</button>` : `<a href="${v.page}">${v.name}</a>`;
+  return `<nav class="v3-sw" aria-label="How it works in 3D"><div class="v3-row"><span class="v3-rl">Valves</span>${VALVES.map(pill).join('')}</div><div class="v3-row"><span class="v3-rl">Pumps</span>${MORE.map(pill).join('')}</div></nav>`; }
 /* ============================================================ styles */
 function css() { if (document.getElementById('v3d-css')) return; const st = document.createElement('style'); st.id = 'v3d-css'; st.textContent = `
 .v3d{--gv-stage:radial-gradient(120% 90% at 50% 12%,#FFFFFF 0%,#EEF2F7 62%,#DFE6EF 100%)}
 :root[data-theme=dark] .v3d{--gv-stage:radial-gradient(120% 90% at 50% 12%,#1E2633 0%,#121822 70%,#0B1018 100%)}
 .v3d [hidden]{display:none!important}
-.v3d .v3-sw{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}
+.v3d .v3-sw{display:grid;gap:8px;margin:12px 0 0}.v3d .v3-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.v3d .v3-rl{width:58px;flex:none;font-size:12px;font-weight:700;color:var(--muted)}
+@media (max-width:560px){.v3d .v3-rl{width:100%}}
 .v3d .v3-sw a,.v3d .v3-sw button{height:32px;display:inline-flex;align-items:center;padding:0 12px;border:1px solid var(--rule-strong);border-radius:99px;background:var(--sheet);color:var(--ink);font:inherit;font-size:13px;font-weight:650;text-decoration:none;cursor:pointer;white-space:nowrap}
 .v3d .v3-sw a:hover,.v3d .v3-sw button:hover{border-color:var(--accent)}.v3d .v3-sw .on{background:var(--accent);border-color:var(--accent);color:#fff}
 .v3d .gv-wrap{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start;margin-top:12px}
@@ -148,7 +154,6 @@ export function mountValve(P, id, opts = {}) {
   const lst = []; const on = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); lst.push([t, ev, fn, o]); };
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   const mode = def.mode; /* stem | quarter | check */
-  const sw = VALVES.map(v => v.id === id ? `<span class="on" aria-current="page" style="height:32px;display:inline-flex;align-items:center;padding:0 12px;border-radius:99px;font-size:13px;font-weight:650">${v.name}</span>` : opts.onSwitch ? `<button type="button" data-sw="${v.id}">${v.name}</button>` : `<a href="${v.page}">${v.name}</a>`).join('');
   const posCard = mode === 'check'
     ? `<div class="gv-card"><h3>Flow in the line</h3><div class="gv-seg" role="group" aria-label="Flow in the line"><button type="button" data-dir="1">Forward</button><button type="button" data-dir="0">Stopped</button><button type="button" data-dir="-1">Reverse</button></div>
        <div class="gv-read"><div><span>Flow area</span><b id="gvArea">0%</b></div><div><span>${def.read2Label}</span><b id="gvRise">0%</b></div></div><div class="gv-warn" id="gvWarn" hidden></div></div>`
@@ -157,7 +162,7 @@ export function mountValve(P, id, opts = {}) {
        <div class="gv-row"><button type="button" class="gv-b" id="gvClose">Close</button><button type="button" class="gv-b" id="gvOpenB">Open</button><button type="button" class="gv-b pri" id="gvCycle"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Play</button></div>
        <div class="gv-read"><div><span>Flow area</span><b id="gvArea">100%</b></div><div><span>${def.read2Label}</span><b id="gvRise"></b></div></div><div class="gv-warn" id="gvWarn" hidden></div></div>`;
   P.innerHTML = `<div class="phead"><div><h1>${def.title}</h1><p>${def.lead}</p></div></div>
-   <nav class="v3-sw" aria-label="Valves in 3D">${sw}</nav>
+   ${switcher(id, opts.onSwitch)}
    <div class="gv-wrap"><div class="gv-sw">
      <div class="gv-tour" role="region" aria-label="How it works, step by step"><div class="t"><span class="n" id="gvN"></span><b id="gvT"></b><p id="gvP"></p></div>
       <div class="nav"><button type="button" class="gv-b" id="gvPrev" aria-label="Previous step"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><button type="button" class="gv-b pri" id="gvNext">Next<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div></div>
@@ -719,7 +724,7 @@ const DEFS = {};
     update(L, o) { const a = (1 - o) * Math.PI / 2; L.disc.rotation.y = Math.PI / 2 - a; L.stem.rotation.y = Math.PI / 2 - a; L.lv.rotation.y = a; }};
 }
 
-export {DEFS};
+export {DEFS, css, switcher, lathe, ring, alongX, plate, orient, span};
 
 /* site pages: one valve on screen at a time (each 3D view holds a WebGL context) */
 const mounted = {};

@@ -1,6 +1,7 @@
 /* What's new: a small card shown once per release, bottom right. Newest first; bump nothing else, the first id is the release. */
 (function(){
 const NEWS=[
+{id:'2026-12-08cp',date:'8 Dec 2026',tag:'New',title:'Centrifugal pump in 3D',text:'Start a pump, throttle it along its curve, push it into cavitation, cut it open and pull it apart. In How it works.',href:'centrifugal-pump-3d.html'},
 {id:'2026-12-08v3',date:'8 Dec 2026',tag:'New',title:'Valves in 3D: How it works',text:'Gate, globe, swing check, lift check, ball, plug and butterfly valves in 3D. Open and close them, cut them open, watch the flow and pull them apart.',href:'gate-valve-3d.html'},
 {id:'2026-12-07pj',date:'7 Dec 2026',tag:'Pro',title:'Saved projects',text:'Keep a job\'s P&IDs (with revisions), isometrics and piping spec in one project, then load them in every Smart tool without uploading again. Stored in your browser only.',href:'pro.html'},
 {id:'2026-12-07l',date:'7 Dec 2026',tag:'New tool',title:'P&ID line list extractor',text:'Drop your P&ID PDFs and get every line number as a line list: size, service, number, class and insulation, with missing numbers and class conflicts flagged.',href:'pid-line-list.html'},
