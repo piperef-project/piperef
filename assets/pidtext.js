@@ -1,6 +1,6 @@
 /* Shared P&ID PDF text reading for P&ID compare and the line list extractor: text runs with positions,
    line-number patterns and the drawing number from the title block. PDF reading by pdf.js (Apache-2.0). */
-const V = '20261207k';
+const V = '20261208a';
 let pdfjs = null;
 export async function lib() { if (pdfjs) return pdfjs; pdfjs = await import(`./pdfjs/pdf.min.mjs?v=${V}`); pdfjs.GlobalWorkerOptions.workerSrc = new URL(`./pdfjs/pdf.worker.min.mjs?v=${V}`, import.meta.url).href; return pdfjs; }
 

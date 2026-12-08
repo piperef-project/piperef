@@ -1,6 +1,7 @@
 /* What's new: a small card shown once per release, bottom right. Newest first; bump nothing else, the first id is the release. */
 (function(){
 const NEWS=[
+{id:'2026-12-08gv',date:'8 Dec 2026',tag:'New',title:'Gate valve in 3D',text:'Open and close a gate valve, cut it open, look through it and pull it apart to see how it works and what every part does.',href:'gate-valve-3d.html'},
 {id:'2026-12-07pj',date:'7 Dec 2026',tag:'Pro',title:'Saved projects',text:'Keep a job\'s P&IDs (with revisions), isometrics and piping spec in one project, then load them in every Smart tool without uploading again. Stored in your browser only.',href:'pro.html'},
 {id:'2026-12-07l',date:'7 Dec 2026',tag:'New tool',title:'P&ID line list extractor',text:'Drop your P&ID PDFs and get every line number as a line list: size, service, number, class and insulation, with missing numbers and class conflicts flagged.',href:'pid-line-list.html'},
 {id:'2026-12-07p',date:'7 Dec 2026',tag:'New tool',title:'P&ID revision compare',text:'Load Rev A and Rev B of your P&IDs and see every change clouded in red and green. Sheets pair by drawing number; changed lines, valves and tags are listed with Pro.',href:'pid-compare.html'},

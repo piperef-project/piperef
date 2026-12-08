@@ -3,12 +3,12 @@
    The user can set the project's line number format from one example; otherwise common formats are tried.
    Flags: no class, class or insulation differing between sheets, two sizes, a number used by two services,
    gaps in the numbering. Everything runs in the browser; files are never uploaded. PDF reading by pdf.js (Apache-2.0). */
-import * as PRO from './procore.js?v=20261207k';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261207k';
-import {lib, readPage, U, dwgNo} from './pidtext.js?v=20261207k';
-import * as PJ from './proj.js?v=20261207k';
+import * as PRO from './procore.js?v=20261208a';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261208a';
+import {lib, readPage, U, dwgNo} from './pidtext.js?v=20261208a';
+import * as PJ from './proj.js?v=20261208a';
 const P = document.getElementById('p-pidll');
-const V = '20261207k';
+const V = '20261208a';
 if (!document.getElementById('ll-css')) { const st = document.createElement('style'); st.id = 'll-css'; st.textContent = `
 #p-pidll [hidden]{display:none!important}
 #p-pidll .ll-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
@@ -34,7 +34,7 @@ if (!document.getElementById('ll-css')) { const st = document.createElement('sty
 #p-pidll .ll-drop svg{width:34px;height:34px;stroke:var(--accent);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #p-pidll .ll-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0 10px}
 #p-pidll .ll-b{height:36px;padding:0 13px;border:1px solid var(--rule-strong);border-radius:9px;background:var(--sheet);color:var(--ink);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-#p-pidll .ll-b:hover{border-color:var(--accent)}#p-pidll .ll-b.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+#p-pidll a.ll-b{text-decoration:none}#p-pidll .ll-b:hover{border-color:var(--accent)}#p-pidll .ll-b.pri{background:var(--accent);border-color:var(--accent);color:#fff}
 #p-pidll button:focus-visible,#p-pidll input:focus-visible,#p-pidll select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #p-pidll .ll-chk{display:inline-flex;gap:6px;align-items:center;font-size:13.5px}
 #p-pidll #llQ{width:230px}
@@ -188,6 +188,8 @@ function paint() {
   F.innerHTML = S.files.length ? `<ul class="ll-files">${S.files.map((f, i) => { const n = new Set((f.hits || []).map(h => h.area + '|' + h.svc + '|' + h.num)).size, np = (f.pages || []).length, sh = `${np} sheet${np === 1 ? '' : 's'}`;
     return `<li><b>${esc(f.name)}</b><span>${f.busy ? 'Reading…' : f.note ? `<span class="warn">${esc(f.note)}</span>` : n ? `<span class="ok">${n} line number${n === 1 ? '' : 's'}</span> · ${sh}` : `<span class="warn">No line numbers in this format</span> · ${sh}`}</span><button type="button" class="ll-b" data-rm="${i}" aria-label="Remove ${esc(f.name)}">Remove</button></li>`; }).join('')}</ul>` : '';
   const D = build(); S.D = D;
+  /* hand the line list to the hydrotest pack builder */
+  if (D.rows.length) try { localStorage.setItem('piperef-linelist', JSON.stringify({at: Date.now(), rows: D.rows.map(r => ({raw: r.raw, size: sizeTxt(r), cls: r.cls, ins: r.ins, area: r.area, sheets: [...r.sheets]}))})); } catch {}
   if (!D.rows.length) { R.innerHTML = S.files.some(f => f.pages && f.pages.length) && !S.files.some(f => f.busy) ? '<p class="ll-msg warn">No line numbers found. Set your line number format above, typed exactly as on the P&amp;ID.</p>' : ''; return; }
   const {rows, gaps, perSvc} = D, flagged = rows.filter(r => r.flags.length), nums = new Set(rows.map(r => r.area + '|' + r.svc + '|' + r.num)), sheets = new Set(rows.flatMap(r => [...r.sheets]));
   const cnt = t => rows.filter(r => r.flags.some(f => f[1].startsWith(t))).length, pl = (n, a, b) => `<b>${n}</b> ${n === 1 ? a : b}`;

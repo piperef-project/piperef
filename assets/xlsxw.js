@@ -22,11 +22,22 @@ export function zip(files, type = 'application/zip') {
 }
 /* Read a zip written by zip() (stored entries; deflated entries are inflated where the browser supports it) → {name: Uint8Array} */
 export async function unzip(buf) {
-  const u = new Uint8Array(buf), v = new DataView(u.buffer, u.byteOffset, u.byteLength), out = {}; let p = 0;
+  /* read entries from the central directory (sizes there are always right, also for files written with data descriptors) */
+  const u = new Uint8Array(buf), v = new DataView(u.buffer, u.byteOffset, u.byteLength), out = {};
+  const inflate = async d => new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  let e = -1; for (let i = u.length - 22; i >= Math.max(0, u.length - 65557); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e >= 0) { let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true);
+    for (let k = 0; k < n && p + 46 <= u.length && v.getUint32(p, true) === 0x02014b50; k++) {
+      const meth = v.getUint16(p + 10, true), csz = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), off = v.getUint32(p + 42, true);
+      const name = new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+      if (v.getUint32(off, true) !== 0x04034b50) continue; const s = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true);
+      let data = u.slice(s, s + csz); if (meth === 8) data = await inflate(data); out[name] = data; }
+    if (Object.keys(out).length) return out; }
+  let p = 0;
   while (p + 30 <= u.length && v.getUint32(p, true) === 0x04034b50) {
     const meth = v.getUint16(p + 8, true), csz = v.getUint32(p + 18, true), nl = v.getUint16(p + 26, true), xl = v.getUint16(p + 28, true);
     const name = new TextDecoder().decode(u.subarray(p + 30, p + 30 + nl)), s = p + 30 + nl + xl; let data = u.slice(s, s + csz);
-    if (meth === 8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    if (meth === 8) data = await inflate(data);
     out[name] = data; p = s + csz;
   }
   return out;
