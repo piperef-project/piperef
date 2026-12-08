@@ -1,8 +1,8 @@
 /* Pipe Ref Pro projects: one place for a job's P&IDs (with revisions), isometrics, piping spec, settings and notes,
    reused by every Smart tool. Stored in this browser only (IndexedDB); files are never uploaded.
    Move a project to another computer with a project file (.piperef). */
-import * as PRO from './procore.js?v=20261208c';
-import {zip, unzip, save as saveFile} from './xlsxw.js?v=20261208c';
+import * as PRO from './procore.js?v=20261208d';
+import {zip, unzip, save as saveFile} from './xlsxw.js?v=20261208d';
 
 export const KINDS = {pid: {one: 'P&ID', many: 'P&IDs', accept: '.pdf,application/pdf', rev: true},
   iso: {one: 'isometric', many: 'Isometrics', accept: '.pdf,.pcf,.txt,application/pdf', rev: true},

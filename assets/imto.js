@@ -1,11 +1,11 @@
 /* Iso MTO extractor: read the material list (BOM) printed on isometric PDFs, or the components in PCF files,
    and build one combined MTO. Everything runs in the browser; files are never uploaded. PDF text by pdf.js (Apache-2.0). */
-import * as PRO from './procore.js?v=20261208c';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261208c';
-import {parsePDF, parsePCF, combine, ORDER} from './imcore.js?v=20261208c';
-import * as PJ from './proj.js?v=20261208c';
+import * as PRO from './procore.js?v=20261208d';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261208d';
+import {parsePDF, parsePCF, combine, ORDER} from './imcore.js?v=20261208d';
+import * as PJ from './proj.js?v=20261208d';
 const P = document.getElementById('p-imto');
-const V = '20261208c';
+const V = '20261208d';
 if (!document.getElementById('im-css')) { const st = document.createElement('style'); st.id = 'im-css'; st.textContent = `
 #p-imto .im-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
 #p-imto .im-note svg{flex:none;width:18px;height:18px;margin-top:1px;stroke:#147A4A;fill:none;stroke-width:2}
