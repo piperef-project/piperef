@@ -14,11 +14,12 @@ export const VALVES = [
   {key: 'pv3d', id: 'plug', name: 'Plug valve', page: 'plug-valve-3d.html'},
   {key: 'bfv3d', id: 'bfy', name: 'Butterfly valve', page: 'butterfly-valve-3d.html'}];
 /* other How it works models, shown in the switcher */
-const MORE = [{key: 'cp3d', id: 'pump', name: 'Centrifugal pump', page: 'centrifugal-pump-3d.html'}, {key: 'jp3d', id: 'jet', name: 'Jet pump (eductor)', page: 'jet-pump-3d.html'}, {key: 'rp3d', id: 'piston', name: 'Piston pump (triplex)', page: 'piston-pump-3d.html'}];
+const MORE = [{key: 'cp3d', id: 'pump', name: 'Centrifugal pump', page: 'centrifugal-pump-3d.html'}, {key: 'jp3d', id: 'jet', name: 'Jet pump (eductor)', page: 'jet-pump-3d.html'}, {key: 'rp3d', id: 'piston', name: 'Piston pump (triplex)', page: 'piston-pump-3d.html'}, {key: 'pc3d', id: 'pcp', name: 'Progressive cavity pump', page: 'progressive-cavity-pump-3d.html'}];
+const HX = [{key: 'hx3d', id: 'stx', name: 'Shell and tube', page: 'shell-and-tube-heat-exchanger-3d.html'}];
 
 /* the switcher above each model: valves in one row, pumps in another */
 function switcher(cur, onSwitch) { const pill = v => v.id === cur ? `<span class="on" aria-current="page" style="height:32px;display:inline-flex;align-items:center;padding:0 12px;border-radius:99px;font-size:13px;font-weight:650">${v.name}</span>` : onSwitch ? `<button type="button" data-sw="${v.id}">${v.name}</button>` : `<a href="${v.page}">${v.name}</a>`;
-  return `<nav class="v3-sw" aria-label="How it works in 3D"><div class="v3-row"><span class="v3-rl">Valves</span>${VALVES.map(pill).join('')}</div><div class="v3-row"><span class="v3-rl">Pumps</span>${MORE.map(pill).join('')}</div></nav>`; }
+  return `<nav class="v3-sw" aria-label="How it works in 3D"><div class="v3-row"><span class="v3-rl">Valves</span>${VALVES.map(pill).join('')}</div><div class="v3-row"><span class="v3-rl">Pumps</span>${MORE.map(pill).join('')}</div><div class="v3-row"><span class="v3-rl">Heat exchangers</span>${HX.map(pill).join('')}</div></nav>`; }
 /* ============================================================ styles */
 function css() { if (document.getElementById('v3d-css')) return; const st = document.createElement('style'); st.id = 'v3d-css'; st.textContent = `
 .v3d{--gv-stage:radial-gradient(120% 90% at 50% 12%,#FFFFFF 0%,#EEF2F7 62%,#DFE6EF 100%)}
