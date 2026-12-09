@@ -1,5 +1,5 @@
 /* Pipe Ref Pro page: plans, Razorpay checkout, Pro key entry, member downloads. */
-import * as PRO from './procore.js?v=20261209e';
+import * as PRO from './procore.js?v=20261209f';
 const P = document.getElementById('p-pro');
 const API = 'https://shop.piperef.net/api/pro';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -89,11 +89,11 @@ function render() {
    <div class="pp-card"><b>Iso compare</b><span>Download a comparison report: change areas and text differences for PDFs, component and BOM changes for PCF files, plus a marked-up overlay image. Save both revisions as a workspace.</span></div>
    <div class="pp-card"><b>Saved workspaces</b><span>Kept in your browser and downloadable as a file to move to another computer. Your drawings and specs are still never uploaded.</span></div></div></section>
   <div class="pp-free"><b>Still free for everyone:</b> all dimension tables, calculators, guides, 3D viewers, the daily challenge, discussions, job alerts and industry news, and the tools themselves on screen. Pro only adds downloads and saving.</div>
-  ${on ? '' : `<section class="pp-sec" id="key"><h2>Already have Pro?</h2><form class="pp-f" id="ppKey"><label>Your Pro key<input name="k" placeholder="PR-XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" required></label><div class="pp-row"><button class="pp-btn" type="submit">Use this key</button></div><p class="pp-msg" id="ppKeyMsg" role="status"></p></form>
+  ${on ? '' : `<section class="pp-sec" id="key"><h2>Already have Pro?</h2><form class="pp-f" id="ppKey"><label>Your Pro key<input name="k" placeholder="PR-XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" required></label><div class="pp-row"><button class="pp-btn" type="submit">Use this key</button></div><p class="pp-msg" style="color:var(--muted)">Works in one browser at a time: using it here switches Pro off in any other browser.</p><p class="pp-msg" id="ppKeyMsg" role="status"></p></form>
    <form class="pp-f" id="ppLost" style="margin-top:16px"><label>Lost your key? Enter the email you paid with<input name="e" type="email" autocomplete="email" required></label><div class="pp-row"><button class="pp-btn alt" type="submit">Email my key</button></div><p class="pp-msg" id="ppLostMsg" role="status"></p></form></section>`}
   <section class="pp-sec"><h2>Questions</h2>
    <details><summary>Does Pro renew automatically?</summary><p>No. You pay once for 30 or 365 days. Before it ends you can extend from this page, and the new days are added to what you have left.</p></details>
-   <details><summary>How do I use Pro on another computer or my phone?</summary><p>Open this page there and enter your Pro key. The key is shown after payment and sent to your email.</p></details>
+   <details><summary>How do I use Pro on another computer or my phone?</summary><p>Open this page there and enter your Pro key. The key is shown after payment and sent to your email. A key works in one browser at a time: entering it in a new browser switches Pro off in the old one, which goes back to the free version. A key can move up to 3 times a day.</p></details>
    <details><summary>Are my files uploaded when I save a workspace?</summary><p>No. Workspaces are stored in your own browser. Downloading one gives you a .piperef file you can open on another computer.</p></details>
    <details><summary>Can I use the Excel files and symbols at work?</summary><p>Yes, for your own engineering work. Please don't share or resell the files.</p></details></section>
   </div>`;
@@ -118,9 +118,9 @@ function buy(plan) {
       const rz = new window.Razorpay({ key: o.key, amount: o.amount, currency: o.currency, order_id: o.order_id, name: 'Pipe Ref', description: o.title, prefill: { name: f.get('n'), email: f.get('e') }, theme: { color: '#0A1B45' },
         modal: { ondismiss: back },
         handler: async resp => {
-          try { const v = await fetch(API + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ order_id: resp.razorpay_order_id, payment_id: resp.razorpay_payment_id, signature: resp.razorpay_signature }) }), j = await v.json();
+          try { const v = await fetch(API + '/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ order_id: resp.razorpay_order_id, payment_id: resp.razorpay_payment_id, signature: resp.razorpay_signature, sid: PRO.state()?.sid }) }), j = await v.json();
             if (!v.ok) throw new Error(j.message || 'Payment could not be verified.');
-            PRO.setKey({ key: j.key, exp: j.exp, plan: j.plan, email: j.email }); document.dispatchEvent(new Event('pro-change')); back();
+            PRO.setKey({ key: j.key, sid: j.sid, exp: j.exp, plan: j.plan, email: j.email }); document.dispatchEvent(new Event('pro-change')); back();
             (dlg?.open ? dlg : window).scrollTo({ top: 0, behavior: 'smooth' });
             const n = P.querySelector('.pp-me .pp-msg'); if (n) n.insertAdjacentHTML('beforebegin', `<p class="pp-msg ok"><b>Payment received. Thank you!</b> ${j.mailed ? 'Your key has also been emailed to you.' : 'Copy your key and keep it safe.'}</p>`);
           } catch (err) { back(); alert(err.message + ' Payment ID: ' + resp.razorpay_payment_id + '. Write to contact.piperef@gmail.com with this ID and we will activate Pro.'); } } });
@@ -134,12 +134,13 @@ P.addEventListener('click', async e => {
   if (e.target.closest('[data-extend]')) return P.querySelector('#plans').scrollIntoView({ behavior: 'smooth' });
   if (e.target.closest('[data-out]')) { if (confirm('Remove the Pro key from this browser? You can enter it again any time.')) { PRO.signOut(); render(); document.dispatchEvent(new Event('pro-change')); } return; }
   const dl = e.target.closest('[data-dl]'); if (dl) { const m = P.querySelector('#ppDlMsg'); dl.disabled = true; m.className = 'pp-msg'; m.textContent = 'Preparing your download…';
-    try { const r = await fetch(API + '/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: PRO.state()?.key, f: dl.dataset.dl }) }), j = await r.json();
+    try { const r = await fetch(API + '/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: PRO.state()?.key, sid: PRO.state()?.sid, f: dl.dataset.dl }) }), j = await r.json();
+      if (PRO.wasMoved(j)) { render(); return; }
       if (!r.ok) throw new Error(j.message || 'Download failed.'); location.href = j.url; m.textContent = ''; } catch (err) { m.className = 'pp-msg err'; m.textContent = err.message; } finally { dl.disabled = false; } }
 });
 P.addEventListener('submit', async e => {
   if (e.target.id === 'ppKey') { e.preventDefault(); const m = P.querySelector('#ppKeyMsg'); m.className = 'pp-msg'; m.textContent = 'Checking…';
-    try { const v = await PRO.check(new FormData(e.target).get('k'), true); if (!v || !(v.exp > Date.now())) throw new Error('This key has expired. Choose a plan above to extend it.'); render(); document.dispatchEvent(new Event('pro-change')); }
+    try { const v = await PRO.check(new FormData(e.target).get('k'), true, true); if (!v || !(v.exp > Date.now())) throw new Error('This key has expired. Choose a plan above to extend it.'); render(); document.dispatchEvent(new Event('pro-change')); }
     catch (err) { m.className = 'pp-msg err'; m.textContent = err.message; } }
   if (e.target.id === 'ppLost') { e.preventDefault(); const m = P.querySelector('#ppLostMsg');
     try { const r = await fetch(API + '/resend', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: new FormData(e.target).get('e') }) }), j = await r.json(); m.className = 'pp-msg ok'; m.textContent = j.message; }
@@ -158,7 +159,8 @@ export function openSheet(ctx = {}) {
 }
 export async function download(f, title) {
   if (!PRO.active()) return openSheet({ title });
-  const r = await fetch(API + '/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: PRO.state()?.key, f }) }), j = await r.json().catch(() => ({}));
+  const r = await fetch(API + '/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: PRO.state()?.key, sid: PRO.state()?.sid, f }) }), j = await r.json().catch(() => ({}));
+  if (PRO.wasMoved(j)) return;
   if (!r.ok) { alert(j.message || 'Download failed. Try again.'); return; } location.href = j.url;
 }
 window.openProSheet = openSheet;

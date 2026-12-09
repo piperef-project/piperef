@@ -1,23 +1,38 @@
 /* Pipe Ref Pro on the client: Pro key state, the "Pro feature" prompt, and saved workspaces (IndexedDB, this browser only).
    The key is checked against shop.piperef.net at most every 2 days; files in a workspace never leave the device. */
-import { zip, unzip, save } from './xlsxw.js?v=20261209e';
+import { zip, unzip, save } from './xlsxw.js?v=20261209f';
 const API = 'https://shop.piperef.net/api/pro', LS = 'piperef-pro';
 const read = () => { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch { return null; } };
 const write = v => { try { v ? localStorage.setItem(LS, JSON.stringify(v)) : localStorage.removeItem(LS); } catch {} };
 export const state = () => read();
 export const active = () => { const s = read(); return !!(s && s.key && s.exp > Date.now() && !s.revoked); };
-export async function check(key, force) {
-  const s = read(); key = (key || s?.key || '').trim().toUpperCase(); if (!key) return null;
-  if (!force && s && s.key === key && Date.now() - (s.checked || 0) < 2 * 864e5) return s;
-  try {
-    const r = await fetch(API + '/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }), j = await r.json();
-    if (!r.ok) { if (r.status === 404) write(null); throw new Error(j.message || 'Could not check the key.'); }
-    const v = { key, exp: j.exp, plan: j.plan, email: j.email, revoked: !j.active && j.exp > Date.now(), checked: Date.now() }; write(v); return v;
-  } catch (e) { if (force) throw e; return s; }
+const MOVED = 'piperef-pro-moved';
+/* This key is now active in another browser: drop to free here and say so once. */
+function moved() { write(null); try { localStorage.setItem(MOVED, '1'); } catch {} document.dispatchEvent(new Event('pro-change')); notice(); }
+function notice() {
+  let f = null; try { f = localStorage.getItem(MOVED); } catch {} if (!f || !document.body) return; try { localStorage.removeItem(MOVED); } catch {}
+  css(); const n = document.createElement('div'); n.className = 'pro-moved'; n.setAttribute('role', 'status');
+  n.innerHTML = `<p><b>Pro is off in this browser.</b> Your Pro key was used in another browser, and a key works in one browser at a time. Enter the key again to move Pro back here.</p><div><a href="${PRO_URL}#key" target="_top">Enter my key</a><button type="button">OK</button></div>`;
+  n.addEventListener('click', e => { if (e.target.closest('button')) n.remove(); }); document.body.appendChild(n);
 }
+/* claim: this browser takes the key (entering it on the Pro page); otherwise just confirm the key is still here. */
+export async function check(key, force, claim) {
+  const s = read(); key = (key || s?.key || '').trim().toUpperCase(); if (!key) return null;
+  if (!force && !claim && s && s.key === key && Date.now() - (s.checked || 0) < 6e5) return s;
+  try {
+    const r = await fetch(API + '/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, sid: s?.key === key ? s.sid : undefined, claim: !!claim }) }), j = await r.json();
+    if (r.status === 409 && j.moved) { if (s?.key === key) moved(); throw new Error(j.message); }
+    if (!r.ok) { if (r.status === 404 && !claim) write(null); throw new Error(j.message || 'Could not check the key.'); }
+    const v = { key, sid: j.sid, exp: j.exp, plan: j.plan, email: j.email, revoked: !j.active && j.exp > Date.now(), checked: Date.now() }; write(v); return v;
+  } catch (e) { if (force || claim) throw e; return read(); }
+}
+/* a download link or other server call answered 409: same as above */
+export function wasMoved(j) { if (j && j.moved) { moved(); return true; } return false; }
 export function setKey(v) { write({ ...v, checked: Date.now() }); }
 export function signOut() { write(null); }
 if (read()?.key) check().catch(() => {});
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && read()?.key) check().catch(() => {}); });
+setTimeout(() => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', notice); else notice(); }, 0);
 
 /* ---------- the Pro prompt ---------- */
 function css() {
@@ -35,6 +50,9 @@ function css() {
 .ws button{min-height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--rule-strong,#CBD5E1);background:var(--sheet,#fff);color:var(--ink,#0F172A);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
 .ws button:disabled{opacity:.45;cursor:not-allowed}.ws button.pri{background:var(--accent,#1849A9);border-color:var(--accent,#1849A9);color:#fff}
 .ws ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}.ws li{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13.5px;border-top:1px solid var(--rule,#E2E8F0);padding-top:6px}
+.pro-moved{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;width:min(520px,calc(100% - 24px));background:var(--sheet,#fff);color:var(--ink,#0F172A);border:1px solid var(--rule-strong,#CBD5E1);border-left:4px solid #FACC15;border-radius:12px;box-shadow:0 18px 50px rgba(2,8,23,.25);padding:12px 14px;display:grid;gap:8px;font-size:14px;line-height:1.45}
+.pro-moved p{margin:0}.pro-moved div{display:flex;gap:8px;justify-content:flex-end}.pro-moved a,.pro-moved button{min-height:36px;padding:0 14px;border-radius:9px;font:inherit;font-weight:600;font-size:13.5px;display:inline-flex;align-items:center;cursor:pointer;text-decoration:none}
+.pro-moved a{background:#FACC15;color:#0A1B45}.pro-moved button{border:1px solid var(--rule-strong,#CBD5E1);background:var(--sheet,#fff);color:var(--ink,#0F172A)}
 .ws li span{margin-right:auto;min-width:0;overflow-wrap:anywhere}.ws li small{color:var(--muted,#64748B)}.ws .ws-m{font-size:13px;color:var(--muted,#64748B);margin:0}`;
   document.head.appendChild(st);
 }

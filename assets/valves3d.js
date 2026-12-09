@@ -15,7 +15,7 @@ export const VALVES = [
   {key: 'bfv3d', id: 'bfy', name: 'Butterfly valve', page: 'butterfly-valve-3d.html'}];
 /* other How it works models, shown in the switcher */
 const MORE = [{key: 'cp3d', id: 'pump', name: 'Centrifugal pump', page: 'centrifugal-pump-3d.html'}, {key: 'jp3d', id: 'jet', name: 'Jet pump (eductor)', page: 'jet-pump-3d.html'}, {key: 'rp3d', id: 'piston', name: 'Piston pump (triplex)', page: 'piston-pump-3d.html'}, {key: 'pc3d', id: 'pcp', name: 'Progressive cavity pump', page: 'progressive-cavity-pump-3d.html'}];
-const HX = [{key: 'hx3d', id: 'stx', name: 'Shell and tube', page: 'shell-and-tube-heat-exchanger-3d.html'}];
+const HX = [{key: 'hx3d', id: 'stx', name: 'Shell and tube', page: 'shell-and-tube-heat-exchanger-3d.html'}, {key: 'ac3d', id: 'acx', name: 'Air cooled (fin fan)', page: 'air-cooled-heat-exchanger-3d.html'}];
 
 /* the switcher above each model: valves in one row, pumps in another */
 function switcher(cur, onSwitch) { const pill = v => v.id === cur ? `<span class="on" aria-current="page" style="height:32px;display:inline-flex;align-items:center;padding:0 12px;border-radius:99px;font-size:13px;font-weight:650">${v.name}</span>` : onSwitch ? `<button type="button" data-sw="${v.id}">${v.name}</button>` : `<a href="${v.page}">${v.name}</a>`;

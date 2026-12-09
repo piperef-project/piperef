@@ -1,6 +1,7 @@
 /* What's new: a small card shown once per release, bottom right. Newest first; bump nothing else, the first id is the release. */
 (function(){
 const NEWS=[
+{id:'2026-12-09ac',date:'9 Dec 2026',tag:'New',title:'Air cooled heat exchanger in 3D',text:'Fans push air up through finned tubes while the hot fluid cools in two passes. Change the air temperature and fan speed, trip a fan or foul the fins. In How it works.',href:'air-cooled-heat-exchanger-3d.html'},
 {id:'2026-12-09hx',date:'9 Dec 2026',tag:'New',title:'Shell and tube heat exchanger in 3D',text:'Hot oil in the shell, cooling water in the tubes, both coloured by temperature. Change the flows and fouling, compare counterflow and co-current, and watch the duty and LMTD. In How it works.',href:'shell-and-tube-heat-exchanger-3d.html'},
 {id:'2026-12-09pc',date:'9 Dec 2026',tag:'New',title:'Progressive cavity pump in 3D',text:'Watch a corkscrew rotor roll in a rubber stator and the cavities carry the liquid. Compare slip for water, oil and paste, and see why it must never run dry. In How it works.',href:'progressive-cavity-pump-3d.html'},
 {id:'2026-12-09rp',date:'9 Dec 2026',tag:'New',title:'Piston pump (triplex) in 3D',text:'A triplex plunger pump in motion: crank, plungers and check valves. Compare one cylinder with three, block the discharge and watch the relief valve lift. In How it works.',href:'piston-pump-3d.html'},
