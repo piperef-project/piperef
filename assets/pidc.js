@@ -1,12 +1,12 @@
 /* P&ID revision compare: load Rev A and Rev B (multi-sheet CAD PDFs), pair sheets by drawing number,
    overlay them (red = removed, green = added), cloud each change and list changed lines, valves, instruments,
    equipment and notes. Everything runs in the browser; files are never uploaded. PDF reading by pdf.js (Apache-2.0). */
-import * as PRO from './procore.js?v=20261209g';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261209g';
-import {lib, readPage, U, LINE1, LINE2, dwgNo} from './pidtext.js?v=20261209g';
-import * as PJ from './proj.js?v=20261209g';
+import * as PRO from './procore.js?v=20261209h';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261209h';
+import {lib, readPage, U, LINE1, LINE2, dwgNo} from './pidtext.js?v=20261209h';
+import * as PJ from './proj.js?v=20261209h';
 const P = document.getElementById('p-pidc');
-const V = '20261209g';
+const V = '20261209h';
 if (!document.getElementById('pc-css')) { const st = document.createElement('style'); st.id = 'pc-css'; st.textContent = `
 #p-pidc [hidden]{display:none!important}
 #p-pidc .pc-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
@@ -37,6 +37,7 @@ if (!document.getElementById('pc-css')) { const st = document.createElement('sty
 #p-pidc .pc-view.drag{cursor:grabbing}
 #p-pidc .pc-stage{position:absolute;left:0;top:0;transform-origin:0 0;background:#fff;box-shadow:0 1px 4px rgba(15,27,45,.2)}
 #p-pidc .pc-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#p-pidc .pc-stage canvas.pc-sharp{inset:auto;image-rendering:auto}#p-pidc .pc-stage canvas.pc-sharp[hidden]{display:none}
 #p-pidc .pc-stage svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 #p-pidc .pc-stage svg path{fill:none;stroke-width:1.6;vector-effect:non-scaling-stroke;cursor:pointer;pointer-events:stroke}
 #p-pidc .pc-stage svg .add{stroke:#16A34A}#p-pidc .pc-stage svg .rem{stroke:#D63031}#p-pidc .pc-stage svg .chg{stroke:#D97706}
@@ -265,7 +266,7 @@ function show(fit) { const r = S.cv; if (!r) return; const st = $('#pcStage'); $
   st.style.width = r.W + 'px'; st.style.height = r.H + 'px';
   drawClouds(); if (fit) fitView(); else apply(); }
 function pick() { const r = S.cv, st = $('#pcStage'); if (!r) return; const set = r.R / S.z > 2.2 && r.sm ? r.sm : r;
-  const c = S.view === 'a' ? set.a : S.view === 'b' ? set.b : set.o; const old = st.querySelector('canvas'); if (old !== c) old ? st.replaceChild(c, old) : st.prepend(c); }
+  const c = S.view === 'a' ? set.a : S.view === 'b' ? set.b : set.o; const old = st.querySelector('canvas:not(.pc-sharp)'); if (old !== c) old ? st.replaceChild(c, old) : st.prepend(c); }
 function cloud(b) { const pad = 4, x0 = b[0] - pad, y0 = b[1] - pad, x1 = b[2] + pad, y1 = b[3] + pad, R = Math.max(4, Math.min(12, Math.min(x1 - x0, y1 - y0) / 4));
   let d = `M${x0} ${y0}`; const edge = (ax, ay, bx, by) => { const L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(L / (R * 1.6))); for (let k = 1; k <= n; k++) { const x = ax + (bx - ax) * k / n, y = ay + (by - ay) * k / n; d += ` A${R} ${R} 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}`; } };
   edge(x0, y0, x1, y0); edge(x1, y0, x1, y1); edge(x1, y1, x0, y1); edge(x0, y1, x0, y0); return d; }
@@ -273,7 +274,45 @@ function visible(p) { return (p.changes || []).filter(c => !p.ign.has(c.id)); }
 function drawClouds() { const p = S.pairs[S.cur], svg = $('#pcSvg'), r = S.cv; if (!p || !r) return; svg.setAttribute('viewBox', `0 0 ${r.W} ${r.H}`);
   if (!S.clouds) { svg.innerHTML = ''; return; } const ch = visible(p);
   svg.innerHTML = ch.map((c, n) => `<path class="${c.kind}" data-id="${c.id}" d="${cloud(c.box)}"><title>${esc(CAT[c.cat])}: ${esc(c.what)}</title></path><text class="${c.kind}" x="${c.box[0] - 4}" y="${c.box[1] - 8}">${n + 1}</text>`).join(''); }
-function apply() { $('#pcStage').style.transform = `translate(${S.tx}px,${S.ty}px) scale(${S.z})`; pick(); }
+function apply() { $('#pcStage').style.transform = `translate(${S.tx}px,${S.ty}px) scale(${S.z})`; pick(); sharpSoon(); }
+/* ------------------------------------------------------------ sharp view: when zoomed in past the comparison resolution, redraw just the
+   part on screen straight from the PDFs at full screen resolution, so lines and text stay crisp at any zoom */
+let SH = {t: 0, tok: 0, key: ''};
+const shKey = () => [S.cur, S.view, S.fade, S.pairs[S.cur]?.a, S.pairs[S.cur]?.b, JSON.stringify(S.pairs[S.cur]?.T || null)].join('|');
+function sharpEl() { let c = $('#pcStage .pc-sharp'); if (!c) { c = document.createElement('canvas'); c.className = 'pc-sharp'; c.hidden = true; const svg = $('#pcSvg'); svg.parentNode.insertBefore(c, svg); } return c; }
+function sharpSoon() { const c = sharpEl(); if (SH.key !== shKey()) { c.hidden = true; SH.key = ''; } clearTimeout(SH.t); SH.t = setTimeout(sharp, 140); }
+async function sharp() {
+  const r = S.cv, p = S.pairs[S.cur], c = sharpEl(), tok = ++SH.tok; if (!r || !p) { c.hidden = true; return; }
+  const dpr = Math.min(3, devicePixelRatio || 1), k0 = S.z * dpr; if (k0 <= r.R * 1.05) { c.hidden = true; return; }
+  const v = $('#pcView'), x0 = Math.max(0, -S.tx / S.z), y0 = Math.max(0, -S.ty / S.z), x1 = Math.min(r.W, (v.clientWidth - S.tx) / S.z), y1 = Math.min(r.H, (v.clientHeight - S.ty) / S.z);
+  if (x1 <= x0 || y1 <= y0) { c.hidden = true; return; }
+  const k = Math.min(k0, Math.sqrt(9e6 / ((x1 - x0) * (y1 - y0)))), w = Math.ceil((x1 - x0) * k), h = Math.ceil((y1 - y0) * k);
+  const pageCv = async (pg, sc, ox, oy) => { const page = await pg.doc.getPage(pg.n), vp = page.getViewport({scale: sc, offsetX: ox, offsetY: oy}), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const x = cv.getContext('2d', {willReadFrequently: true}); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); await page.render({canvasContext: x, viewport: vp}).promise; return cv; };
+  const a = p.a != null ? S.A[p.a] : null, b = p.b != null ? S.B[p.b] : null, T = p.T || {s: 1, dx: 0, dy: 0};
+  const key = shKey(), out = document.createElement('canvas'); out.width = w; out.height = h; const xo = out.getContext('2d');
+  try {
+    const ca = a && S.view !== 'b' ? await pageCv(a, k * T.s, (T.dx - x0) * k, (T.dy - y0) * k) : null, cb = b && S.view !== 'a' ? await pageCv(b, k, -x0 * k, -y0 * k) : null;
+    if (tok !== SH.tok) return;
+    if (S.view === 'a' || S.view === 'b' || !ca || !cb) { const one = S.view === 'a' ? ca : S.view === 'b' ? cb : ca || cb; xo.fillStyle = '#fff'; xo.fillRect(0, 0, w, h); if (one) xo.drawImage(one, 0, 0); }
+    else { const N = w * h, da = ca.getContext('2d').getImageData(0, 0, w, h).data, db = cb.getContext('2d').getImageData(0, 0, w, h).data, la = new Uint8Array(N), lb = new Uint8Array(N), ma = new Uint8Array(N), mb = new Uint8Array(N);
+      for (let i = 0, j = 0; i < N; i++, j += 4) { la[i] = da[j] * .3 + da[j + 1] * .59 + da[j + 2] * .11; lb[i] = db[j] * .3 + db[j + 1] * .59 + db[j + 2] * .11; ma[i] = la[i] < 200 ? 1 : 0; mb[i] = lb[i] < 200 ? 1 : 0; }
+      const rad = Math.max(2, Math.round(Math.max(2, Math.round(r.R)) / r.R * k));
+      const dil = m => { const t = new Uint8Array(N), o = new Uint8Array(N);
+        for (let y = 0; y < h; y++) { const row = y * w; let run = -1e9; for (let x = 0; x < w; x++) { if (m[row + x]) run = x; if (x - run <= rad) t[row + x] = 1; } run = 1e9; for (let x = w - 1; x >= 0; x--) { if (m[row + x]) run = x; if (run - x <= rad) t[row + x] = 1; } }
+        for (let x = 0; x < w; x++) { let run = -1e9; for (let y = 0; y < h; y++) { if (t[y * w + x]) run = y; if (y - run <= rad) o[y * w + x] = 1; } run = 1e9; for (let y = h - 1; y >= 0; y--) { if (t[y * w + x]) run = y; if (run - y <= rad) o[y * w + x] = 1; } }
+        return o; };
+      const DA = dil(ma), DB = dil(mb), img = xo.createImageData(w, h), d = img.data, fade = S.fade;
+      const set = (j, R_, G, B, f) => { d[j] = 255 - (255 - R_) * f; d[j + 1] = 255 - (255 - G) * f; d[j + 2] = 255 - (255 - B) * f; };
+      for (let i = 0, j = 0; i < N; i++, j += 4) { const kd = mb[i] ? (DA[i] ? 1 : 3) : ma[i] ? (DB[i] ? 1 : 2) : 0, ka = (255 - la[i]) / 255, kb = (255 - lb[i]) / 255; d[j + 3] = 255;
+        if (kd === 2 || (!DB[i] && ka > .04 && kd !== 3)) set(j, 214, 48, 49, Math.min(1, ka * 1.3));
+        else if (kd === 3 || (!DA[i] && kb > .04)) set(j, 22, 150, 70, Math.min(1, kb * 1.3));
+        else { const g = Math.min(la[i], lb[i]), vv = fade ? 255 - (255 - g) * .32 : g; d[j] = vv; d[j + 1] = vv; d[j + 2] = Math.min(255, vv + (fade ? 6 : 0)); } }
+      xo.putImageData(img, 0, 0); }
+    if (tok !== SH.tok || key !== shKey()) return;
+    c.width = w; c.height = h; c.getContext('2d').drawImage(out, 0, 0);
+    Object.assign(c.style, {left: x0 + 'px', top: y0 + 'px', width: (x1 - x0) + 'px', height: (y1 - y0) + 'px'}); c.hidden = false; SH.key = key;
+  } catch (e) { if (tok === SH.tok) c.hidden = true; } }
 function fitView() { const v = $('#pcView'), r = S.cv; if (!r) return; const z = Math.min(v.clientWidth / r.W, v.clientHeight / r.H) * .96; S.z = z; S.tx = (v.clientWidth - r.W * z) / 2; S.ty = (v.clientHeight - r.H * z) / 2; S.fit = z; apply(); }
 function zoomAt(f, mx, my) { const nz = Math.max((S.fit || .1) * .5, Math.min((S.fit || 1) * 40, S.z * f)); f = nz / S.z; S.tx = mx - (mx - S.tx) * f; S.ty = my - (my - S.ty) * f; S.z = nz; apply(); }
 function zoomTo(b) { const v = $('#pcView'), w = b[2] - b[0] + 220, h = b[3] - b[1] + 220; S.z = Math.min(v.clientWidth / w, v.clientHeight / h, (S.fit || 1) * 6);
@@ -364,7 +403,7 @@ for (const s of ['A', 'B']) { const el = $('#pcDrop' + s), inp = el.querySelecto
   inp.onchange = () => { const fl = [...inp.files]; inp.value = ''; bar.keep(fl, {revDefault: s}); reset(s); addFiles(s, fl); };
   el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('over'); }); el.addEventListener('dragleave', () => el.classList.remove('over'));
   el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('over'); const fl = [...e.dataTransfer.files]; bar.keep(fl, {revDefault: s}); reset(s); addFiles(s, fl); }); }
-function reset(s) { S[s] = []; S.pairs = []; S.cv = null; S.cur = -1; const st = $('#pcStage'), c = st.querySelector('canvas'); c && c.remove(); $('#pcSvg').innerHTML = ''; $('#pcEmpty').hidden = false; renderSide(); paintDrops(); }
+function reset(s) { S[s] = []; S.pairs = []; S.cv = null; S.cur = -1; const st = $('#pcStage'), c = st.querySelector('canvas:not(.pc-sharp)'); c && c.remove(); const sc = st.querySelector('.pc-sharp'); if (sc) sc.hidden = true; SH.tok++; $('#pcSvg').innerHTML = ''; $('#pcEmpty').hidden = false; renderSide(); paintDrops(); }
 P.addEventListener('click', e => { const b = e.target.closest('button,li[data-i],.pc-row,svg path[data-id]'); if (!b) return;
   if (b.matches('li[data-i]')) open(+b.dataset.i);
   else if (b.dataset.ign) { e.stopPropagation(); const p = S.pairs[S.cur]; p.ign.add(+b.dataset.ign); S.ignKeys.add(igKey(p, p.changes[+b.dataset.ign])); saveIgn(); drawClouds(); renderSide(); }

@@ -960,6 +960,10 @@ function draw(){
   if (P.view === 'overlay') ctx.drawImage(P.cRes, 0, 0);
   else if (P.view === 'new') ctx.drawImage(P.cNew, 0, 0);
   else ctx.drawImage(P.cOld, P.shift[0], P.shift[1]);
+  drawBoxes(ctx);
+  applyZoom();
+}
+function drawBoxes(ctx){
   if ($('#pdfBoxes').checked){
     const lw = Math.max(2, P.W / 900), pad = 10;
     ctx.font = `600 ${Math.round(P.W / 110)}px IBM Plex Mono, monospace`;
@@ -975,14 +979,61 @@ function draw(){
       ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(label, c.x - pad + lw * 3, c.y - pad - th / 2);
     });
   }
-  applyZoom();
 }
 function roundRect(ctx, x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
-function applyZoom(){ const cv = $('#pdfCanvas'); cv.style.width = (P.W * P.zoom) + 'px'; cv.style.height = (P.H * P.zoom) + 'px'; }
+function applyZoom(){ const cv = $('#pdfCanvas'); cv.style.width = (P.W * P.zoom) + 'px'; cv.style.height = (P.H * P.zoom) + 'px'; sharpSoon(true); }
+/* ---------- sharp view: when zoomed in past the comparison resolution, redraw just the part on screen straight from the files
+   at full screen resolution, so lines and text stay crisp at any zoom ---------- */
+const SH = {t:0, tok:0};
+function sharpEl(){ let c = $('#pdfSharp'); if (!c){ c = document.createElement('canvas'); c.id = 'pdfSharp'; c.style.cssText = 'position:absolute;margin:0;box-shadow:none;background:transparent;pointer-events:none;display:none'; $('#viewer').appendChild(c); } return c; }
+function sharpSoon(hide){ const c = sharpEl(); if (hide) c.style.display = 'none'; clearTimeout(SH.t); SH.t = setTimeout(sharp, 140); }
+function oldMatrix(){ /* base pixel of the old sheet -> base pixel of the result, as used in the comparison */
+  if (P.hand){ const T = P.hand, cx = P.ro.canvas.width / 2, cy = P.ro.canvas.height / 2, a = T.r * Math.PI / 180, co = Math.cos(a) * T.s, si = Math.sin(a) * T.s;
+    return [co, si, -si, co, T.dx + cx - co * cx + si * cy, T.dy + cy - si * cx - co * cy]; }
+  return [1, 0, 0, 1, P.shift[0], P.shift[1]]; }
+async function drawSheet(doc, n, M, k, x0, y0, w, h){ /* M maps base pixels of this sheet to result base pixels; out = k * (M p - origin) */
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', {willReadFrequently:true}); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
+  const T = [k * M[0], k * M[1], k * M[2], k * M[3], k * (M[4] - x0), k * (M[5] - y0)], W0 = P.W;
+  if (doc.img){ x.setTransform(...T); x.imageSmoothingQuality = 'high'; x.drawImage(doc.img, 0, 0, W0, doc.img.height * W0 / doc.img.width); return c; }
+  const page = await doc.getPage(n), v1 = page.getViewport({scale:1}), vp = page.getViewport({scale: W0 / v1.width});
+  await page.render({canvasContext:x, viewport:vp, transform:T}).promise; return c; }
+async function sharp(){
+  const c = sharpEl(), cv = $('#pdfCanvas'), v = $('#viewer'), tok = ++SH.tok; if (!P.cRes || !P.dNew || !P.dOld){ c.style.display = 'none'; return; }
+  const dpr = Math.min(3, window.devicePixelRatio || 1), z = P.zoom, k0 = z * dpr; if (k0 <= 1.05){ c.style.display = 'none'; return; }
+  const ox = cv.offsetLeft, oy = cv.offsetTop, x0 = Math.max(0, (v.scrollLeft - ox) / z), y0 = Math.max(0, (v.scrollTop - oy) / z),
+    x1 = Math.min(P.W, (v.scrollLeft + v.clientWidth - ox) / z), y1 = Math.min(P.H, (v.scrollTop + v.clientHeight - oy) / z);
+  if (x1 <= x0 || y1 <= y0){ c.style.display = 'none'; return; }
+  const k = Math.min(k0, Math.sqrt(9e6 / ((x1 - x0) * (y1 - y0)))), w = Math.ceil((x1 - x0) * k), h = Math.ceil((y1 - y0) * k), view = P.view, grey = $('#pdfGrey').checked;
+  const out = document.createElement('canvas'); out.width = w; out.height = h; const xo = out.getContext('2d');
+  try {
+    const I = [1, 0, 0, 1, 0, 0], pn = +$('#pgNew').value || 1, po = +$('#pgOld').value || 1;
+    const cn = view !== 'old' ? await drawSheet(P.dNew, pn, I, k, x0, y0, w, h) : null, co = view !== 'new' ? await drawSheet(P.dOld, po, oldMatrix(), k, x0, y0, w, h) : null;
+    if (tok !== SH.tok) return;
+    if (view === 'new' || view === 'old') xo.drawImage(view === 'new' ? cn : co, 0, 0);
+    else { const N = w * h, dn = cn.getContext('2d').getImageData(0, 0, w, h).data, dO = co.getContext('2d').getImageData(0, 0, w, h).data, ln = new Uint8Array(N), lo = new Uint8Array(N), mn = new Uint8Array(N), mo = new Uint8Array(N);
+      for (let i = 0, j = 0; i < N; i++, j += 4){ ln[i] = .299 * dn[j] + .587 * dn[j+1] + .114 * dn[j+2]; lo[i] = .299 * dO[j] + .587 * dO[j+1] + .114 * dO[j+2]; mn[i] = ln[i] < 175 ? 1 : 0; mo[i] = lo[i] < 175 ? 1 : 0; }
+      const rad = Math.round((+$('#pdfTol').value) * k);
+      const dil = m => { if (!rad) return m; const t = new Uint8Array(N), o = new Uint8Array(N);
+        for (let y = 0; y < h; y++){ const row = y * w; let run = -1e9; for (let x = 0; x < w; x++){ if (m[row + x]) run = x; if (x - run <= rad) t[row + x] = 1; } run = 1e9; for (let x = w - 1; x >= 0; x--){ if (m[row + x]) run = x; if (run - x <= rad) t[row + x] = 1; } }
+        for (let x = 0; x < w; x++){ let run = -1e9; for (let y = 0; y < h; y++){ if (t[y * w + x]) run = y; if (y - run <= rad) o[y * w + x] = 1; } run = 1e9; for (let y = h - 1; y >= 0; y--){ if (t[y * w + x]) run = y; if (run - y <= rad) o[y * w + x] = 1; } }
+        return o; };
+      const Dn = dil(mn), Do = dil(mo), img = xo.createImageData(w, h), d = img.data;
+      const set = (j, R, G, B, f) => { d[j] = 255 - (255 - R) * f; d[j+1] = 255 - (255 - G) * f; d[j+2] = 255 - (255 - B) * f; };
+      for (let i = 0, j = 0; i < N; i++, j += 4){ d[j+3] = 255; const ko = (255 - lo[i]) / 255, kn = (255 - ln[i]) / 255;
+        if (mo[i] && !Dn[i] || (!Dn[i] && ko > .05 && !mn[i])) set(j, 208, 49, 45, Math.min(1, ko * 1.4));
+        else if (mn[i] && !Do[i] || (!Do[i] && kn > .05)) set(j, 19, 137, 63, Math.min(1, kn * 1.4));
+        else if (grey) set(j, 180, 184, 188, Math.min(1, Math.max(ko, kn) * 1.4));
+        else set(j, 255, 255, 255, 0); }
+      xo.putImageData(img, 0, 0); }
+    xo.setTransform(k, 0, 0, k, -x0 * k, -y0 * k); drawBoxes(xo);
+    if (tok !== SH.tok) return;
+    c.width = w; c.height = h; c.getContext('2d').drawImage(out, 0, 0);
+    Object.assign(c.style, {left: (ox + x0 * z) + 'px', top: (oy + y0 * z) + 'px', width: ((x1 - x0) * z) + 'px', height: ((y1 - y0) * z) + 'px', display: 'block'});
+  } catch (e){ console.error(e); if (tok === SH.tok) c.style.display = 'none'; } }
 function fitZoom(){ const v = $('#viewer'); P.zoom = Math.min((v.clientWidth - 4) / P.W, (v.clientHeight - 4) / P.H); applyZoom(); }
 function zoomBy(f){
   const v = $('#viewer'); const cx = (v.scrollLeft + v.clientWidth / 2) / P.zoom, cy = (v.scrollTop + v.clientHeight / 2) / P.zoom;
-  P.zoom = Math.max(0.05, Math.min(4, P.zoom * f)); applyZoom();
+  P.zoom = Math.max(0.05, Math.min(8, P.zoom * f)); applyZoom();
   v.scrollLeft = cx * P.zoom - v.clientWidth / 2; v.scrollTop = cy * P.zoom - v.clientHeight / 2;
 }
 function focusCluster(i){
@@ -999,6 +1050,7 @@ $$('[data-view]').forEach(b => b.onclick = () => { P.view = b.dataset.view; $$('
 $('#pdfBoxes').onchange = draw;
 $('#zIn').onclick = () => zoomBy(1.4); $('#zOut').onclick = () => zoomBy(1 / 1.4); $('#zFit').onclick = fitZoom;
 $('#pgOld').onchange = $('#pgNew').onchange = () => comparePages().catch(e => pdfStatus('Could not compare: ' + e.message, true));
+$('#viewer').addEventListener('scroll', () => sharpSoon(false), {passive:true});
 $('#viewer').addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey){ e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); } }, {passive:false});
 // drag to pan the drawing (mouse)
 (() => { const v = $('#viewer'); let d = null;
@@ -1288,7 +1340,7 @@ window.addEventListener('resize', () => { if (Q.res && !$('#tab-pcf').classList.
 $$('.tab').forEach(t => t.addEventListener('click', () => { if (t.dataset.tab === 'pcf' && Q.res) setTimeout(fitIso, 0); if (t.dataset.tab === 'pdf' && P.cRes) setTimeout(fitZoom, 0); }));
 </script>
 <script type="module">
-import * as PJ from './proj.js?v=20261209g';
+import * as PJ from './proj.js?v=20261209h';
 /* ---- Projects (Pro): pick the old and new isometric from the active project; keep dropped files in it ---- */
 (() => { const host = document.createElement('div'); host.className = 'pjbar'; host.id = 'isoProj';
   const tabs = document.querySelector('#tab-pdf'); if (!tabs) return; PJ.css(); tabs.parentNode.insertBefore(host, tabs);
@@ -1318,9 +1370,9 @@ import * as PJ from './proj.js?v=20261209g';
   document.querySelectorAll('.tab[data-tab]').forEach(t => t.addEventListener('click', () => setTimeout(paint, 0)));
   addEventListener('storage', e => { if (e.key === 'piperef-proj-active' || e.key === 'piperef-pro') paint(); });
   addEventListener('focus', paint); document.addEventListener('proj-change', paint); paint(); })();
-import * as PRO from './procore.js?v=20261209g';
-import {xlsx, save} from './xlsxw.js?v=20261209g';
-import {parsePDF, parsePCF, combine} from './imcore.js?v=20261209g';
+import * as PRO from './procore.js?v=20261209h';
+import {xlsx, save} from './xlsxw.js?v=20261209h';
+import {parsePDF, parsePCF, combine} from './imcore.js?v=20261209h';
 window.__proGate = what => PRO.gate(what);
 const $$ = s => document.querySelector(s);
 const day = () => new Date().toLocaleDateString('en-GB');
