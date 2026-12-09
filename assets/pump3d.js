@@ -5,7 +5,7 @@
 import * as THREE from './three/three.module.min.js';
 import {OrbitControls} from './three/OrbitControls.js';
 import {RoomEnvironment} from './three/RoomEnvironment.js';
-import {VALVES, css, switcher, lathe, ring, alongX, plate, orient, span} from './valves3d.js?v=20261209f';
+import {VALVES, css, switcher, lathe, ring, alongX, plate, orient, span} from './valves3d.js?v=20261209g';
 
 export const PUMPS = [{key: 'cp3d', id: 'pump', name: 'Centrifugal pump', page: 'centrifugal-pump-3d.html'}];
 

@@ -1213,8 +1213,7 @@ body[data-page^="gd_"] .top-ctrls>.tc,body[data-page="guides"] .top-ctrls>.tc{di
 .dir-tiles .dt-feat .dt-ic svg{stroke:#0B1F4D}
 .dir-tiles .dt-feat .dt-ch{border-color:#FACC15}
 .dir-tiles .dt-feat:hover{box-shadow:0 12px 28px rgba(11,31,77,.35)}
-.dir-tiles .dt-pair{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-@media(max-width:980px){.dir-tiles .dt-pair{grid-template-columns:repeat(2,minmax(0,1fr))}.dir-tiles .dt-pair .dt-chat{grid-column:1/-1}}
+.dir-tiles .dt-pair{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 @media(max-width:600px){.dir-tiles .dt-pair{grid-template-columns:1fr}}
 .dt-link{text-decoration:none;padding:20px 22px}
 .dt-link .dt-tx b{font-size:17px}.dt-link .dt-tx small{white-space:normal;line-height:1.45}

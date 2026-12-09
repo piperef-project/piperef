@@ -1,5 +1,5 @@
 /* Pipe Ref Pro page: plans, Razorpay checkout, Pro key entry, member downloads. */
-import * as PRO from './procore.js?v=20261209f';
+import * as PRO from './procore.js?v=20261209g';
 const P = document.getElementById('p-pro');
 const API = 'https://shop.piperef.net/api/pro';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -88,7 +88,7 @@ function render() {
    <div class="pp-card"><b>Spec assistant</b><span>Download your searches with the matching spec rows to Excel, and save the spec with your search list as a workspace.</span></div>
    <div class="pp-card"><b>Iso compare</b><span>Download a comparison report: change areas and text differences for PDFs, component and BOM changes for PCF files, plus a marked-up overlay image. Save both revisions as a workspace.</span></div>
    <div class="pp-card"><b>Saved workspaces</b><span>Kept in your browser and downloadable as a file to move to another computer. Your drawings and specs are still never uploaded.</span></div></div></section>
-  <div class="pp-free"><b>Still free for everyone:</b> all dimension tables, calculators, guides, 3D viewers, the daily challenge, discussions, job alerts and industry news, and the tools themselves on screen. Pro only adds downloads and saving.</div>
+  <div class="pp-free"><b>Still free for everyone:</b> all dimension tables, calculators, guides, 3D viewers, the daily challenge, discussions and industry news, and the tools themselves on screen. Pro only adds downloads and saving.</div>
   ${on ? '' : `<section class="pp-sec" id="key"><h2>Already have Pro?</h2><form class="pp-f" id="ppKey"><label>Your Pro key<input name="k" placeholder="PR-XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" required></label><div class="pp-row"><button class="pp-btn" type="submit">Use this key</button></div><p class="pp-msg" style="color:var(--muted)">Works in one browser at a time: using it here switches Pro off in any other browser.</p><p class="pp-msg" id="ppKeyMsg" role="status"></p></form>
    <form class="pp-f" id="ppLost" style="margin-top:16px"><label>Lost your key? Enter the email you paid with<input name="e" type="email" autocomplete="email" required></label><div class="pp-row"><button class="pp-btn alt" type="submit">Email my key</button></div><p class="pp-msg" id="ppLostMsg" role="status"></p></form></section>`}
   <section class="pp-sec"><h2>Questions</h2>
