@@ -1,5 +1,5 @@
 /* Pipe Ref Pro page: plans, Razorpay checkout, Pro key entry, member downloads. */
-import * as PRO from './procore.js?v=20261209h';
+import * as PRO from './procore.js?v=20261210b';
 const P = document.getElementById('p-pro');
 const API = 'https://shop.piperef.net/api/pro';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -84,6 +84,7 @@ function render() {
   <section class="pp-sec"><h2>What you get</h2><div class="pp-grid">
    <div class="pp-card"><b>Excel calculator pack</b><span>Every Pipe Ref calculator as an Excel workbook with live formulas, 11 workbooks: wall thickness and hydrotest, line sizing and NPSH, support spans, bolt torque and insulation, expansion loops, branch reinforcement, flange joints, cut length and shoe spools, MTO, pipe rack and elbow nozzles.</span></div>
    <div class="pp-card"><img src="assets/img/pro-symbols.webp" alt="Preview of the Pipe Ref P&amp;ID symbol library" width="1000" height="1000" loading="lazy" style="width:100%;height:150px;object-fit:cover;object-position:top;border:1px solid var(--line,#e3e6ea);border-radius:8px;margin-bottom:10px"><b>CAD symbol library</b><span>56 P&amp;ID and isometric symbols as blocks in a DXF file: valves, line items, instrument bubbles with tag attributes, equipment and iso markers. Opens in AutoCAD, BricsCAD and most CAD programs; save it as DWG.</span></div>
+   <div class="pp-card"><b>Iso checker</b><span>Check each isometric against its P&amp;ID, piping class, stress iso and previous revision on one screen, with first-pass checks, a 15-point checklist and an Excel check report.</span></div>
    <div class="pp-card"><b>P&amp;ID take-off</b><span>Download the take-off as a formatted Excel workbook, and save the drawing with its taught symbols and corrections to reopen later.</span></div>
    <div class="pp-card"><b>Spec assistant</b><span>Download your searches with the matching spec rows to Excel, and save the spec with your search list as a workspace.</span></div>
    <div class="pp-card"><b>Iso compare</b><span>Download a comparison report: change areas and text differences for PDFs, component and BOM changes for PCF files, plus a marked-up overlay image. Save both revisions as a workspace.</span></div>
