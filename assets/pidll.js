@@ -3,12 +3,12 @@
    The user can set the project's line number format from one example; otherwise common formats are tried.
    Flags: no class, class or insulation differing between sheets, two sizes, a number used by two services,
    gaps in the numbering. Everything runs in the browser; files are never uploaded. PDF reading by pdf.js (Apache-2.0). */
-import * as PRO from './procore.js?v=20261209a';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261209a';
-import {lib, readPage, U, dwgNo} from './pidtext.js?v=20261209a';
-import * as PJ from './proj.js?v=20261209a';
+import * as PRO from './procore.js?v=20261209b';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261209b';
+import {lib, readPage, U, dwgNo} from './pidtext.js?v=20261209b';
+import * as PJ from './proj.js?v=20261209b';
 const P = document.getElementById('p-pidll');
-const V = '20261209a';
+const V = '20261209b';
 if (!document.getElementById('ll-css')) { const st = document.createElement('style'); st.id = 'll-css'; st.textContent = `
 #p-pidll [hidden]{display:none!important}
 #p-pidll .ll-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}

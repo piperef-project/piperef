@@ -1,7 +1,7 @@
 /* Flange joint assembly: section of two B16.5 weld neck RF flanges with gasket and stud, bolt length build-up,
    flange gap, target torque and the PCC-1 legacy tightening sequence. Globals from app.js: U, SEL, setSel, store, seg, bindSeg, tbl, DN, flRow, odmm, CLASSES, N20. */
 (function(){
-const proXlsx=async(title,rows,file)=>{const PRO=await import('./procore.js?v=20261209a');if(!PRO.gate('Excel download'))return;const X=await import('./xlsxw.js?v=20261209a');X.save(X.xlsx([{name:title.slice(0,31),title,rows}],{title}),file);};
+const proXlsx=async(title,rows,file)=>{const PRO=await import('./procore.js?v=20261209b');if(!PRO.gate('Excel download'))return;const X=await import('./xlsxw.js?v=20261209b');X.save(X.xlsx([{name:title.slice(0,31),title,rows}],{title}),file);};
 
 const P=document.getElementById('p-fj');if(!P)return;
 if(!document.getElementById('fj-css')){const st=document.createElement('style');st.id='fj-css';st.textContent=`
@@ -153,7 +153,7 @@ const tb=(h,rows)=>`<table class="fj-t"><thead><tr>${h.map(x=>`<th>${x}</th>`).j
 const fm=x=>U==='mm'?`${(Math.round(x*10)/10).toString()} mm`:`${(x/25.4).toFixed(2)}″`;
 const nm=x=>Math.round(x);
 function render(){
- if(is47()&&!window.B1647){P.innerHTML='<p class="note">Loading B16.47 data…</p>';import('./b1647.js?v=20261209a').then(render).catch(()=>{S.std='165';render();});return;}
+ if(is47()&&!window.B1647){P.innerHTML='<p class="note">Loading B16.47 data…</p>';import('./b1647.js?v=20261209b').then(render).catch(()=>{S.std='165';render();});return;}
  if(is47()&&!CL47[S.std].includes(S.cls))S.cls=CL47[S.std][0];
  if(is47()&&GK[S.gk].ring)S.gk='sw';
  if(!is47()&&!CLASSES.includes(S.cls))S.cls='300';

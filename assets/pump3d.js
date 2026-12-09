@@ -5,7 +5,7 @@
 import * as THREE from './three/three.module.min.js';
 import {OrbitControls} from './three/OrbitControls.js';
 import {RoomEnvironment} from './three/RoomEnvironment.js';
-import {VALVES, css, switcher, lathe, ring, alongX, plate, orient, span} from './valves3d.js?v=20261209a';
+import {VALVES, css, switcher, lathe, ring, alongX, plate, orient, span} from './valves3d.js?v=20261209b';
 
 export const PUMPS = [{key: 'cp3d', id: 'pump', name: 'Centrifugal pump', page: 'centrifugal-pump-3d.html'}];
 
@@ -427,5 +427,5 @@ export function mountPump(P, opts = {}) {
 
 /* site page */
 let mounted = null;
-export function show(key) { if (key !== 'cp3d') return; if (mounted) { mounted.redraw(); return; } const P = document.getElementById('p-cp3d'); if (P) mounted = mountPump(P); window.__pumpHide = hide; }
+export function show(key) { if (key !== 'cp3d') return; if (mounted) { mounted.redraw(); return; } const P = document.getElementById('p-cp3d'); if (P) mounted = mountPump(P); (window.__hiwHide = window.__hiwHide || {}).cp3d = hide; }
 export function hide() { if (mounted) { try { mounted.destroy(); } catch (e) {} mounted = null; } }

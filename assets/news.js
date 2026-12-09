@@ -1,6 +1,7 @@
 /* What's new: a small card shown once per release, bottom right. Newest first; bump nothing else, the first id is the release. */
 (function(){
 const NEWS=[
+{id:'2026-12-09jp',date:'9 Dec 2026',tag:'New',title:'Jet pump (eductor) in 3D',text:'Watch a jet drag in a second liquid with no moving parts. Change the motive and back pressure, see the pressure line, back-flow and cavitation. In How it works.',href:'jet-pump-3d.html'},
 {id:'2026-12-08cp',date:'8 Dec 2026',tag:'New',title:'Centrifugal pump in 3D',text:'Start a pump, throttle it along its curve, push it into cavitation, cut it open and pull it apart. In How it works.',href:'centrifugal-pump-3d.html'},
 {id:'2026-12-08v3',date:'8 Dec 2026',tag:'New',title:'Valves in 3D: How it works',text:'Gate, globe, swing check, lift check, ball, plug and butterfly valves in 3D. Open and close them, cut them open, watch the flow and pull them apart.',href:'gate-valve-3d.html'},
 {id:'2026-12-07pj',date:'7 Dec 2026',tag:'Pro',title:'Saved projects',text:'Keep a job\'s P&IDs (with revisions), isometrics and piping spec in one project, then load them in every Smart tool without uploading again. Stored in your browser only.',href:'pro.html'},

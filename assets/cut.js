@@ -1,7 +1,7 @@
 /* Pipe cut length: centre-to-centre (or to face of flange) minus fitting take-outs and weld gaps, with a cut list.
    Globals from app.js: BW, BWN, SW, SWN, FL, CLASSES, PIPEMAP, store. Fitting dimensions: ASME B16.9, B16.11, B16.5. */
 (function(){
-const proXlsx=async(title,rows,file)=>{const PRO=await import('./procore.js?v=20261209a');if(!PRO.gate('Excel download'))return;const X=await import('./xlsxw.js?v=20261209a');X.save(X.xlsx([{name:title.slice(0,31),title,rows}],{title}),file);};
+const proXlsx=async(title,rows,file)=>{const PRO=await import('./procore.js?v=20261209b');if(!PRO.gate('Excel download'))return;const X=await import('./xlsxw.js?v=20261209b');X.save(X.xlsx([{name:title.slice(0,31),title,rows}],{title}),file);};
 
 const P=document.getElementById('p-cut');if(!P)return;
 if(!document.getElementById('cut-css')){const st=document.createElement('style');st.id='cut-css';st.textContent=`
