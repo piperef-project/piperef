@@ -3,12 +3,12 @@
    The user can set the project's line number format from one example; otherwise common formats are tried.
    Flags: no class, class or insulation differing between sheets, two sizes, a number used by two services,
    gaps in the numbering. Everything runs in the browser; files are never uploaded. PDF reading by pdf.js (Apache-2.0). */
-import * as PRO from './procore.js?v=20261210c';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261210c';
-import {lib, readPage, U, dwgNo} from './pidtext.js?v=20261210c';
-import * as PJ from './proj.js?v=20261210c';
+import * as PRO from './procore.js?v=20261210d';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261210d';
+import {lib, readPage, U, dwgNo} from './pidtext.js?v=20261210d';
+import * as PJ from './proj.js?v=20261210d';
 const P = document.getElementById('p-pidll');
-const V = '20261210c';
+const V = '20261210d';
 if (!document.getElementById('ll-css')) { const st = document.createElement('style'); st.id = 'll-css'; st.textContent = `
 #p-pidll [hidden]{display:none!important}
 #p-pidll .ll-note{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border:1px solid var(--rule);border-radius:12px;background:var(--paper,#F7F9FC);font-size:13.5px;line-height:1.5;color:var(--ink-2);margin:12px 0}
@@ -199,7 +199,7 @@ function paint() {
    <div class="ll-bar" style="margin-top:16px"><input type="search" id="llQ" placeholder="Filter: P-1001, CW, A1A…" value="${esc(S.q)}" aria-label="Filter the line list">
     <label class="ll-chk"><input type="checkbox" id="llOnly" ${S.onlyFlags ? 'checked' : ''}> Only lines to check</label>
     <label class="ll-chk"><input type="checkbox" id="llPer" ${perSvc ? 'checked' : ''}> Numbers run per service</label>
-    <span style="flex:1"></span><button type="button" class="ll-b pri" id="llXlsx">Download Excel${PRO.tag()}</button></div>
+    <span style="flex:1"></span><a class="ll-b" href="hydrotest-pack-builder.html">Make hydrotest packs</a><button type="button" class="ll-b pri" id="llXlsx">Download Excel${PRO.tag()}</button></div>
    <div class="ll-tw" id="llList"><table><thead><tr><th scope="col">Line number</th><th scope="col">Size</th>${D.hasArea ? '<th scope="col">Unit / area</th>' : ''}<th scope="col">Service</th><th scope="col">Number</th><th scope="col">Class</th><th scope="col">Insulation</th><th scope="col">P&amp;ID sheets</th><th scope="col">Check</th></tr></thead><tbody id="llBody"></tbody></table></div>`;
   table();
 }
