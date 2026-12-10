@@ -1,11 +1,11 @@
 /* Piping spec assistant: open a piping material specification PDF, find the pages that answer a question,
    and (optionally) have Claude write the answer from those pages only, through Pipe Ref's /api/spec worker.
    PDF reading by pdf.js (Apache-2.0). The PDF itself never leaves the browser; in "Search only" nothing does. */
-import * as PRO from './procore.js?v=20261210b';
-import {xlsx,save as saveFile} from './xlsxw.js?v=20261210b';
-import * as PJ from './proj.js?v=20261210b';
+import * as PRO from './procore.js?v=20261210c';
+import {xlsx,save as saveFile} from './xlsxw.js?v=20261210c';
+import * as PJ from './proj.js?v=20261210c';
 const P=document.getElementById('p-spec');
-const V='20261210b';
+const V='20261210c';
 const API='https://spec.piperef.net/api/spec';
 const AI_ON=false; // AI answers come back later as a Pro feature
 if(!document.getElementById('sp-css')){const st=document.createElement('style');st.id='sp-css';st.textContent=`

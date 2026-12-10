@@ -6,7 +6,7 @@
 import * as THREE from './three/three.module.min.js';
 import {OrbitControls} from './three/OrbitControls.js';
 import {RoomEnvironment} from './three/RoomEnvironment.js';
-import {css, switcher, lathe, alongX, orient, span} from './valves3d.js?v=20261210b';
+import {css, switcher, lathe, alongX, orient, span} from './valves3d.js?v=20261210c';
 
 /* ============================================================ geometry helpers */
 const TAU = Math.PI * 2;

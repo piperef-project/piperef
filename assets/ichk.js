@@ -1,20 +1,22 @@
 /* Iso checker (Pipe Ref Pro): check one isometric against the P&IDs, the piping spec (PMS), the stress isometrics and its
    previous revision, all from the active project, on one screen. Automatic first-pass checks, a checklist and an Excel report.
    Files are read in this browser only (pdf.js, Apache-2.0); nothing is uploaded. */
-import * as PRO from './procore.js?v=20261210b';
-import * as PJ from './proj.js?v=20261210b';
-import {parsePDF, parsePCF, combine} from './imcore.js?v=20261210b';
-import {lib, readPage, U, LINE1, LINE2} from './pidtext.js?v=20261210b';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261210b';
-import {Markup, snapper, exportPdf, COLORS} from './mk.js?v=20261210b';
-let PL = null; const pdfLib = () => PL || (PL = new Promise((res, rej) => { if (window.PDFLib) return res(window.PDFLib); const sc = document.createElement('script'); sc.src = new URL('./pdflib/pdf-lib.min.js', import.meta.url).href; sc.onload = () => res(window.PDFLib); sc.onerror = () => { PL = null; rej(new Error('The PDF writer could not load. Check your connection.')); }; document.head.appendChild(sc); }));
+import * as PRO from './procore.js?v=20261210c';
+import * as PJ from './proj.js?v=20261210c';
+import {parsePDF, parsePCF, combine} from './imcore.js?v=20261210c';
+import {lib, readPage, U, LINE1, LINE2} from './pidtext.js?v=20261210c';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261210c';
+import {Markup, snapper, exportPdf} from './mk.js?v=20261210c';
+import {View, viewCss, tbHTML, loadPic, pdfLib} from './view.js?v=20261210c';
 const P = document.getElementById('p-ichk');
 const $ = s => P.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const N = s => U(String(s || '')).replace(/GRADE/g, 'GR').replace(/[\s.\-_,\/()]/g, '');
 
+viewCss('#p-ichk');
 if (!document.getElementById('ik-css')) { const st = document.createElement('style'); st.id = 'ik-css'; st.textContent = `
 #p-ichk .ik-note{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;color:var(--ink-2);background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:10px 14px;margin:14px 0}
+#p-ichk .ik-warn{background:#FFFBEB;border-color:#FCD34D;color:#78350F}:root[data-theme=dark] #p-ichk .ik-warn{background:#2a2108;border-color:#6b5414;color:#fde68a}
 #p-ichk .ik-note svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;margin-top:1px}
 #p-ichk .ik-b{font:inherit;font-size:13.5px;font-weight:600;border-radius:9px;padding:0 13px;min-height:38px;border:1px solid var(--rule-strong,#CBD5E1);background:var(--sheet);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 #p-ichk .ik-b.pri{background:var(--accent);border-color:var(--accent);color:#fff}#p-ichk .ik-b:disabled{opacity:.45;cursor:not-allowed}
@@ -44,26 +46,6 @@ if (!document.getElementById('ik-css')) { const st = document.createElement('sty
 #p-ichk .ik-tabs button{font:inherit;font-size:12.5px;font-weight:650;border:1px solid var(--rule);background:var(--paper);color:var(--ink-2);border-radius:999px;padding:4px 10px;cursor:pointer}
 #p-ichk .ik-tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}#p-ichk .ik-tabs button i{font-style:normal;opacity:.75;margin-left:3px}
 #p-ichk .ik-pg{display:flex;gap:4px;align-items:center;color:var(--muted)}#p-ichk .ik-pg button{width:28px;height:28px;border-radius:8px;border:1px solid var(--rule);background:var(--sheet);color:var(--ink);cursor:pointer}
-#p-ichk .ik-v{position:relative;height:min(64vh,720px);background:#E9ECEF;overflow:hidden;touch-action:none;cursor:grab}:root[data-theme=dark] #p-ichk .ik-v{background:#1b2230}
-#p-ichk .ik-v.drag{cursor:grabbing}#p-ichk .ik-v canvas{position:absolute;left:0;top:0;transform-origin:0 0}
-#p-ichk .ik-vt{position:absolute;right:8px;top:8px;display:grid;gap:6px;z-index:2}
-#p-ichk .ik-vt button{width:34px;height:34px;border-radius:9px;border:1px solid var(--rule-strong,#CBD5E1);background:var(--sheet);color:var(--ink);font:700 16px/1 system-ui;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.08)}
-#p-ichk .ik-vm{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);font-size:14px;line-height:1.5;pointer-events:none}
-#p-ichk .ik-ov{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}#p-ichk .ik-ov g g{pointer-events:none}
-#p-ichk .ik-v[data-tool=select] .ik-ov g g,#p-ichk .ik-v[data-tool=select] .ik-ov [data-h]{pointer-events:auto;cursor:move}
-#p-ichk .ik-v[data-tool=pen],#p-ichk .ik-v[data-tool=line],#p-ichk .ik-v[data-tool=arrow],#p-ichk .ik-v[data-tool=rect],#p-ichk .ik-v[data-tool=ell],#p-ichk .ik-v[data-tool=cloud],#p-ichk .ik-v.snap{cursor:crosshair}#p-ichk .ik-v[data-tool=text]{cursor:text}#p-ichk .ik-v[data-tool=select]{cursor:default}
-#p-ichk .ik-ta{position:absolute;z-index:3;min-width:160px;min-height:2.4em;padding:2px 4px;border:1.5px dashed #1849A9;background:rgba(255,255,255,.92);font-family:Helvetica,Arial,sans-serif;line-height:1.2;resize:both;outline:none;border-radius:4px}
-#p-ichk .ik-snapbox{position:absolute;border:2px dashed #1849A9;background:rgba(24,73,169,.1);pointer-events:none;z-index:3}
-#p-ichk .ik-tb{display:flex;gap:4px;align-items:center;flex-wrap:wrap;padding:6px 8px;border-bottom:1px solid var(--rule);background:var(--paper)}
-#p-ichk .ik-tb button{width:32px;height:32px;border-radius:8px;border:1px solid transparent;background:none;color:var(--ink);cursor:pointer;display:grid;place-items:center;padding:0}
-#p-ichk .ik-tb button:hover{border-color:var(--rule-strong,#CBD5E1);background:var(--sheet)}#p-ichk .ik-tb button.on{background:var(--accent);color:#fff;border-color:var(--accent)}#p-ichk .ik-tb button:disabled{opacity:.35;cursor:default}
-#p-ichk .ik-tb svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-#p-ichk .ik-tb .sep{width:1px;height:22px;background:var(--rule-strong,#CBD5E1);margin:0 3px}
-#p-ichk .ik-tb .sw{width:20px;height:20px;border-radius:50%;border:2px solid var(--sheet);box-shadow:0 0 0 1px var(--rule-strong,#CBD5E1);padding:0}#p-ichk .ik-tb .sw.on{box-shadow:0 0 0 2px var(--accent)}
-#p-ichk .ik-tb select{font:inherit;font-size:12.5px;height:30px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);color:var(--ink);padding:0 6px}
-#p-ichk .ik-tb .dl{width:auto;padding:0 10px;font-size:12.5px;font-weight:600;gap:6px;display:inline-flex;margin-left:auto;background:var(--accent);color:#fff;border-color:var(--accent)}#p-ichk .ik-tb .dl:hover{background:var(--accent);opacity:.9}
-#p-ichk .ik-snapb{font:inherit;font-size:12.5px;font-weight:650;border:1px solid var(--rule);background:var(--sheet);color:var(--ink);border-radius:999px;padding:4px 10px;cursor:pointer;display:inline-flex;gap:5px;align-items:center}
-#p-ichk .ik-snapb.on{background:#1849A9;color:#fff;border-color:#1849A9}#p-ichk .ik-snapb svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
 #p-ichk .ik-cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px}
 #p-ichk .ik-card{border:1px solid var(--rule);border-radius:14px;background:var(--sheet);padding:14px 16px;display:grid;gap:10px;align-content:start}
 #p-ichk .ik-card h3{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}#p-ichk .ik-card h3 small{font-weight:500;color:var(--muted);font-size:12.5px;margin-left:auto}
@@ -91,47 +73,6 @@ if (!document.getElementById('ik-css')) { const st = document.createElement('sty
 @media(max-width:1100px){#p-ichk .ik-split,#p-ichk .ik-cols {grid-template-columns:1fr}}
 @media(max-width:860px){#p-ichk .ik-app{grid-template-columns:1fr}#p-ichk .ik-side{position:static;max-height:300px}#p-ichk .ik-v{height:58vh}}
 `; document.head.appendChild(st); }
-
-/* ------------------------------------------------------------ PDF viewer: pan and zoom, always drawn at screen resolution */
-class View {
-  constructor(host) { this.host = host; host.innerHTML = '<div class="ik-v"><canvas></canvas><div class="ik-vt"><button type="button" data-z="in" aria-label="Zoom in">+</button><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" data-z="fit" aria-label="Fit" style="font-size:11px">Fit</button></div><div class="ik-vm"></div></div>';
-    this.el = host.firstChild; this.cv = this.el.querySelector('canvas'); this.msgEl = this.el.querySelector('.ik-vm'); this.page = null; this.marks = []; this.z = 1; this.tx = 0; this.ty = 0; this.last = null; this.tok = 0;
-    const pts = new Map(); let drag = null, pinch = null;
-    this.el.addEventListener('wheel', e => { if (!this.page) return; e.preventDefault(); const r = this.el.getBoundingClientRect(); this.zoomAt(Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top); }, {passive: false});
-    this.el.addEventListener('pointerdown', e => { if (!this.page || e.target.closest('.ik-vt,.ik-ta')) return;
-      if (!pts.size && this.capture && this.capture(e, 'down')) { this.cap = e.pointerId; this.el.setPointerCapture(e.pointerId); e.preventDefault(); return; }
-      this.el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
-      if (pts.size === 1) drag = {x: e.clientX, y: e.clientY, tx: this.tx, ty: this.ty}; else if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); drag = null; } this.el.classList.add('drag'); });
-    this.el.addEventListener('pointermove', e => { if (this.cap === e.pointerId) { this.capture(e, 'move'); return; } if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
-      if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), r = this.el.getBoundingClientRect(); this.zoomAt(d / pinch, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); pinch = d; return; }
-      if (drag) { this.tx = drag.tx + e.clientX - drag.x; this.ty = drag.ty + e.clientY - drag.y; this.soon(); } });
-    const end = e => { if (this.cap === e.pointerId) { this.cap = null; this.capture(e, 'up'); return; } pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { drag = null; this.el.classList.remove('drag'); } };
-    this.el.addEventListener('pointerup', end); this.el.addEventListener('pointercancel', end);
-    this.el.querySelector('.ik-vt').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !this.page) return; const w = this.el.clientWidth, h = this.el.clientHeight;
-      if (b.dataset.z === 'fit') this.fit(); else this.zoomAt(b.dataset.z === 'in' ? 1.5 : 1 / 1.5, w / 2, h / 2); });
-    new ResizeObserver(() => this.page && this.soon()).observe(this.el); }
-  msg(t) { this.msgEl.innerHTML = t || ''; this.msgEl.hidden = !t; if (t) { this.page = null; this.cv.width = 0; this.onT && this.onT(); } }
-  async show(doc, n, marks) { const tok = ++this.tok; this.msg(''); const pg = await doc.getPage(n); if (tok !== this.tok) return; this.page = pg; const vp = pg.getViewport({scale: 1}); this.W = vp.width; this.H = vp.height; this.marks = marks || []; this.fit(this.marks.length ? this.marks : null); }
-  fit(focus) { const w = this.el.clientWidth || 600, h = this.el.clientHeight || 500, fz = Math.min(w / this.W, h / this.H) * .96;
-    if (focus) { let b = [1e9, 1e9, -1e9, -1e9]; for (const m of focus) b = [Math.min(b[0], m[0]), Math.min(b[1], m[1]), Math.max(b[2], m[2]), Math.max(b[3], m[3])];
-      const bw = Math.max(this.W * .18, b[2] - b[0]) * 1.6, bh = Math.max(this.H * .18, b[3] - b[1]) * 1.6; this.z = Math.max(fz, Math.min(w / bw, h / bh, fz * 12));
-      this.tx = w / 2 - (b[0] + b[2]) / 2 * this.z; this.ty = h / 2 - (b[1] + b[3]) / 2 * this.z; }
-    else { this.z = fz; this.tx = (w - this.W * fz) / 2; this.ty = (h - this.H * fz) / 2; }
-    this.fz = fz; this.soon(true); }
-  zoomAt(f, x, y) { const nz = Math.max((this.fz || .05) * .5, Math.min((this.fz || 1) * 40, this.z * f)); f = nz / this.z; this.tx = x - (x - this.tx) * f; this.ty = y - (y - this.ty) * f; this.z = nz; this.soon(); }
-  soon(now) { const L = this.last; if (L && !now) { const s = this.z / L.z; this.cv.style.transform = `translate(${this.tx - L.tx * s}px,${this.ty - L.ty * s}px) scale(${s})`; } this.onT && this.onT();
-    clearTimeout(this.t); this.t = setTimeout(() => this.render(), now ? 0 : 90); }
-  async render() { if (!this.page) return; if (this.busy) { this.again = true; return; } this.busy = true;
-    try { const {z, tx, ty} = this, dpr = Math.min(2.5, devicePixelRatio || 1), w = this.el.clientWidth, h = this.el.clientHeight, W = Math.round(w * dpr), H = Math.round(h * dpr);
-      const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
-      x.fillStyle = '#fff'; x.fillRect(Math.max(0, tx * dpr), Math.max(0, ty * dpr), Math.min(W, (tx + this.W * z) * dpr) - Math.max(0, tx * dpr), Math.min(H, (ty + this.H * z) * dpr) - Math.max(0, ty * dpr));
-      await this.page.render({canvasContext: x, viewport: this.page.getViewport({scale: z * dpr, offsetX: tx * dpr, offsetY: ty * dpr})}).promise;
-      if (this.marks.length) { x.setTransform(z * dpr, 0, 0, z * dpr, tx * dpr, ty * dpr); const pad = 4 / z; x.lineWidth = 2.2 / z; x.strokeStyle = '#E11D48'; x.fillStyle = 'rgba(250,204,21,.28)';
-        for (const m of this.marks) { x.fillRect(m[0] - pad, m[1] - pad, m[2] - m[0] + 2 * pad, m[3] - m[1] + 2 * pad); x.strokeRect(m[0] - pad, m[1] - pad, m[2] - m[0] + 2 * pad, m[3] - m[1] + 2 * pad); } }
-      this.cv.width = W; this.cv.height = H; this.cv.style.width = w + 'px'; this.cv.style.height = h + 'px'; this.cv.getContext('2d').drawImage(c, 0, 0); this.cv.style.transform = ''; this.last = {z, tx, ty};
-    } catch (e) { /* a page that cannot draw leaves the last picture */ }
-    this.busy = false; if (this.again) { this.again = false; this.render(); } }
-}
 
 /* ------------------------------------------------------------ reading the project */
 const S = {proj: null, recs: [], docs: new Map(), isos: [], cur: null, idx: null, tab: 'pid', ref: {}, data: {}, filter: ''};
@@ -263,7 +204,8 @@ function status(id) { const r = S.data[id]; if (!r) return null; const v = MAN.m
 /* ------------------------------------------------------------ page */
 const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 function shell() { P.innerHTML = `<div class="phead"><div><h1>Iso checker</h1><p>Check an isometric against the P&amp;IDs, the piping spec, the stress isometric and its previous revision on one screen. Pipe Ref runs the first-pass checks for you; you work through the checklist and download the check report.</p></div></div>
-  <div class="ik-note">${LOCK}<span><b>Your drawings are never uploaded.</b> The checker reads the files saved in your project, in this browser only.</span></div><div id="ikBody"></div>`; }
+  <div class="ik-note">${LOCK}<span><b>Your drawings are never uploaded.</b> The checker reads the files saved in your project, in this browser only.</span></div>
+  <div class="ik-note ik-warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><span><b>This tool does basic checks only.</b> It compares the text on the iso with the P&amp;ID, spec, stress iso and previous revision, and flags simple mismatches. It does not understand the design. The real engineering check (routing, supports, flexibility, access, constructability, materials and safety) must be done by you: check the iso yourself and write your own comments.</span></div><div id="ikBody"></div>`; }
 function paint() { const B = $('#ikBody'); if (!B) return;
   if (!PRO.active()) { B.innerHTML = `<div class="ik-empty"><h2>Iso checker is part of Pipe Ref Pro</h2><p>Checking an iso usually means opening the P&amp;ID, the piping spec, the stress iso and the old revision side by side. The iso checker puts them on one screen for the line you are checking and does the first pass:</p>
     <ul><li>Line size and class against every P&amp;ID sheet it appears on</li><li>Each material grade, schedule and rating against the piping class pages</li><li>Support tags against the stress isometric</li><li>Material and text changes since the previous revision</li><li>A 15-point checklist with comments, saved per iso, and an Excel check report</li></ul>
@@ -282,27 +224,11 @@ function paint() { const B = $('#ikBody'); if (!B) return;
   S.mk = new Markup(S.vIso, {save: items => { const it = S.isos.find(i => i.rec.id === S.cur); if (!it) return; const r = rec(it.rec.id); r.mk = r.mk || {}; if (items.length) r.mk[S.isoPg] = items; else delete r.mk[S.isoPg]; saveSoon(); }, onChange: paintTb, onSel: paintTb});
   snapper(S.vRef, (src, w, h) => { S.vRef.snapOn = false; $('#ikSnap').classList.remove('on'); S.vRef.el.classList.remove('snap'); if (!S.vIso.page) { alert('Open a PDF isometric to paste the snapshot onto.'); return; } S.mk.addImage(src, w, h); });
   paintTb(); paintList(); }
-const IC = p => `<svg viewBox="0 0 24 24">${p}</svg>`;
-const TOOLS = [['pan', 'Pan (drag the drawing)', IC('<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12m0-1V4.5a1.5 1.5 0 0 1 3 0V12m0-6.5a1.5 1.5 0 0 1 3 0V13m0-4.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-2.7L3.3 14a1.5 1.5 0 0 1 2.4-1.8L8 15"/>')],
-  ['select', 'Select, move and resize', IC('<path d="M5 3l14 8-6 1.5L10 19z"/>')], 0,
-  ['pen', 'Pencil', IC('<path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/>')], ['line', 'Line', IC('<path d="M5 19L19 5"/>')], ['arrow', 'Arrow', IC('<path d="M5 19L19 5M10 5h9v9"/>')],
-  ['rect', 'Rectangle', IC('<rect x="4" y="6" width="16" height="12" rx="1"/>')], ['ell', 'Ellipse', IC('<ellipse cx="12" cy="12" rx="8" ry="6"/>')],
-  ['cloud', 'Revision cloud', IC('<path d="M7 18a3 3 0 0 1-1-5.8A4 4 0 0 1 13 9a3.5 3.5 0 0 1 6 2.5A3 3 0 0 1 18 18z"/>')], ['text', 'Typewriter (click to type)', IC('<path d="M5 6V4h14v2M12 4v16M9 20h6"/>')]];
-function paintTb() { const tb = $('#ikTb'); if (!tb || !S.mk) return; const m = S.mk, on = !!S.vIso.page;
-  tb.innerHTML = TOOLS.map(t => t ? `<button type="button" data-tool="${t[0]}" class="${m.tool === t[0] ? 'on' : ''}" title="${t[1]}" aria-label="${t[1]}" aria-pressed="${m.tool === t[0]}" ${on ? '' : 'disabled'}>${t[2]}</button>` : '<span class="sep"></span>').join('')
-    + `<button type="button" data-act="pic" title="Attach a picture" aria-label="Attach a picture" ${on ? '' : 'disabled'}>${IC('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>')}</button><span class="sep"></span>`
-    + COLORS.map(([c, n]) => `<button type="button" class="sw ${m.color === c ? 'on' : ''}" data-col="${c}" style="background:${c}" title="${n}" aria-label="${n}"></button>`).join('')
-    + `<select data-act="th" aria-label="Line weight" title="Line weight"><option value="1" ${m.th === 1 ? 'selected' : ''}>Thin</option><option value="2" ${m.th === 2 ? 'selected' : ''}>Medium</option><option value="4" ${m.th === 4 ? 'selected' : ''}>Thick</option></select><span class="sep"></span>`
-    + `<button type="button" data-act="undo" title="Undo (Ctrl+Z)" aria-label="Undo" ${m.undo.length ? '' : 'disabled'}>${IC('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>')}</button><button type="button" data-act="redo" title="Redo" aria-label="Redo" ${m.redo.length ? '' : 'disabled'}>${IC('<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>')}</button>`
-    + `<button type="button" data-act="del" title="Delete the selected mark (Del)" aria-label="Delete selected" ${m.sel >= 0 ? '' : 'disabled'}>${IC('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}</button>`
-    + `<button type="button" class="dl" data-act="pdf" title="Download the iso with your marks and the check sheet" ${on ? '' : 'disabled'}>${IC('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>')}<span>PDF with comments</span></button>`; }
-async function loadPic(f) { const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
-  const im = new Image(); await new Promise((res, rej) => { im.onload = res; im.onerror = rej; im.src = url; }); const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); S.mk.addImage(c.toDataURL('image/png'), Math.min(360, c.width), Math.min(360, c.width) * c.height / c.width); }
+function paintTb() { const tb = $('#ikTb'); if (!tb || !S.mk) return; tb.innerHTML = tbHTML(S.mk, !!S.vIso.page); }
 async function downloadPdf() { const it = S.isos.find(i => i.rec.id === S.cur); if (!it || it.kind !== 'PDF') return; const r = rec(it.rec.id), btn = $('#ikTb .dl'); if (btn) { btn.disabled = true; btn.querySelector('span').textContent = 'Preparing…'; }
   try { const L = await pdfLib(), RES = {pass: 'OK', fail: 'FAIL', warn: 'CHECK', info: 'INFO', skip: 'NOT CHECKED'}, COL = {pass: '#15803D', fail: '#B91C1C', warn: '#B45309', info: '#1D4ED8', skip: '#64748B'};
     const issues = MAN.map((t, i) => [t, r.m[i], r.c[i]]).filter(x => x[1] === 'issue' || x[2]);
-    const sheet = {title: `Iso check: ${it.line || it.rec.name}`, meta: [`${it.rec.name}${it.rec.rev ? ' - Rev ' + it.rec.rev : ''}`, `Project: ${S.proj.name} - checked ${today()}`, `Checklist: ${MAN.filter((_, i) => r.m[i]).length} of ${MAN.length} done, ${MAN.filter((_, i) => r.m[i] === 'issue').length} issue(s)`],
+    const sheet = {title: `Iso check: ${it.line || it.rec.name}`, meta: [`${it.rec.name}${it.rec.rev ? ' - Rev ' + it.rec.rev : ''}`, `Project: ${S.proj.name} - checked ${today()}`, `Checklist: ${MAN.filter((_, i) => r.m[i]).length} of ${MAN.length} done, ${MAN.filter((_, i) => r.m[i] === 'issue').length} issue(s)`, 'Basic automatic checks only. The engineering check and comments are the checker\'s own.'],
       sections: [{h: 'Comments for the designer', rows: [[r.note || 'None', '']]}, {h: 'Checklist issues', rows: issues.length ? issues.map(([t, v, c]) => [`${v === 'issue' ? 'ISSUE' : v === 'ok' ? 'OK' : v === 'na' ? 'N/A' : '-'}: ${t}`, c || '', v === 'issue' ? '#B91C1C' : null]) : [['No issues marked.', '']]},
         {h: 'Automatic checks (first pass)', rows: (it.checks || []).map(c => [`${RES[c.s]}: ${plain(c.t)}`, plain(c.d), COL[c.s]])}]};
     const bytes = await exportPdf(L, new Uint8Array(await it.rec.data.arrayBuffer()), await docOf(it.rec), r.mk || {}, sheet);
@@ -381,7 +307,7 @@ P.addEventListener('click', async e => { const b = e.target.closest('button,[dat
     row.querySelectorAll('[data-v]').forEach(x => { x.classList.toggle('on', x.dataset.v === r.m[i]); x.setAttribute('aria-pressed', x.dataset.v === r.m[i]); });
     const inp = row.querySelector('input'); inp.hidden = !(r.m[i] === 'issue' || r.c[i]); if (r.m[i] === 'issue') inp.focus(); prog(it); saveSoon(); paintList(); } });
 P.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.ik-list li[data-id], .ik-ck.go')) e.target.click(); });
-P.addEventListener('change', e => { if (e.target.id === 'ikPic') { const f = e.target.files[0]; e.target.value = ''; if (f) loadPic(f).catch(() => alert('This picture could not be read.')); } else if (e.target.dataset.act === 'th' && S.mk) { S.mk.th = +e.target.value; const it = S.mk.items[S.mk.sel]; if (it && it.w) { S.mk.snap(); it.w = S.mk.unit() * S.mk.th; S.mk.changed(); } } });
+P.addEventListener('change', e => { if (e.target.id === 'ikPic') { const f = e.target.files[0]; e.target.value = ''; if (f) loadPic(f, S.mk).catch(() => alert('This picture could not be read.')); } else if (e.target.dataset.act === 'th' && S.mk) { S.mk.th = +e.target.value; const it = S.mk.items[S.mk.sel]; if (it && it.w) { S.mk.snap(); it.w = S.mk.unit() * S.mk.th; S.mk.changed(); } } });
 P.addEventListener('input', e => { const it = S.isos.find(i => i.rec.id === S.cur), t = e.target;
   if (t.id === 'ikQ') { S.filter = t.value; paintList(); return; } if (!it) return; const r = rec(it.rec.id);
   if (t.dataset.c != null) { r.c[t.dataset.c] = t.value; saveSoon(); } else if (t.id === 'ikNote') { r.note = t.value; saveSoon(); } });

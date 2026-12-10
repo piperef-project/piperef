@@ -1,13 +1,14 @@
 /* Pipe Ref Pro projects: one place for a job's P&IDs (with revisions), isometrics, piping spec, settings and notes,
    reused by every Smart tool. Stored in this browser only (IndexedDB); files are never uploaded.
    Move a project to another computer with a project file (.piperef). */
-import * as PRO from './procore.js?v=20261210b';
-import {zip, unzip, save as saveFile} from './xlsxw.js?v=20261210b';
+import * as PRO from './procore.js?v=20261210c';
+import {zip, unzip, save as saveFile} from './xlsxw.js?v=20261210c';
 
 export const KINDS = {pid: {one: 'P&ID', many: 'P&IDs', accept: '.pdf,application/pdf', rev: true},
   iso: {one: 'isometric', many: 'Isometrics', accept: '.pdf,.pcf,.txt,application/pdf', rev: true},
   spec: {one: 'piping spec', many: 'Piping spec', accept: '.pdf,application/pdf', rev: false},
-  stress: {one: 'stress isometric', many: 'Stress isometrics', accept: '.pdf,application/pdf', rev: true}};
+  stress: {one: 'stress isometric', many: 'Stress isometrics', accept: '.pdf,application/pdf', rev: true},
+  vendor: {one: 'vendor drawing', many: 'Vendor drawings', accept: '.pdf,application/pdf', rev: true}};
 const AKEY = 'piperef-proj-active';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const fmtB = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
@@ -140,12 +141,12 @@ async function paint() {
     let pane = '';
     if (p) { if (tab === 'notes') pane = `<label class="pj-m" for="pjNotes">Notes for this project: line number format, contacts, open points. Saved as you type.</label><textarea id="pjNotes">${esc(p.notes || '')}</textarea>`;
       else { const K = KINDS[tab], rows = fs.filter(f => f.kind === tab);
-        pane = `<label class="pj-drop"><b>Add ${K.many === 'Piping spec' ? 'piping spec PDF' : K.many === 'Stress isometrics' ? 'stress isometrics' : K.many}</b><small>Drop files here or tap to choose.${K.rev ? ' The revision is read from the file name (REV B, _R2) and can be changed below.' : ''}</small><input type="file" multiple accept="${K.accept}" hidden data-add></label>
+        pane = `<label class="pj-drop"><b>Add ${K.many === 'Piping spec' ? 'piping spec PDF' : K.many === 'Stress isometrics' ? 'stress isometrics' : K.many === 'Vendor drawings' ? 'vendor drawings' : K.many}</b><small>Drop files here or tap to choose.${K.rev ? ' The revision is read from the file name (REV B, _R2) and can be changed below.' : ''}</small><input type="file" multiple accept="${K.accept}" hidden data-add></label>
          <p class="pj-m" id="pjMsg" role="status"></p>
          ${rows.length ? `<div class="pj-tw"><table><thead><tr><th scope="col">File</th>${K.rev ? '<th scope="col">Revision</th>' : ''}<th scope="col">Size</th><th scope="col">Added</th><th scope="col" aria-label="Remove"></th></tr></thead><tbody>${rows.map(f => `<tr><td class="nm">${esc(f.name)}</td>${K.rev ? `<td><input type="text" value="${esc(f.rev || '')}" data-rev="${f.id}" aria-label="Revision of ${esc(f.name)}" maxlength="8" placeholder="—"></td>` : ''}<td>${fmtB(f.size || 0)}</td><td>${fmtD(f.added)}</td><td><button type="button" class="del" data-rm="${f.id}" aria-label="Remove ${esc(f.name)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : `<p class="pj-empty">No ${K.many === 'Piping spec' ? 'piping spec' : K.many.toLowerCase().replace('p&ids', 'P&amp;IDs')} in this project yet.</p>`}`; } }
     body = `<div class="pj-row">${sel}<button type="button" data-a="new">New project</button>${p ? '<button type="button" data-a="rename">Rename</button>' : ''}</div>
      ${p ? `<p class="pj-m">${cnt('pid')} P&amp;ID${cnt('pid') === 1 ? '' : 's'} · ${cnt('iso')} isometric${cnt('iso') === 1 ? '' : 's'} · ${cnt('spec')} spec · ${cnt('stress')} stress iso${cnt('stress') === 1 ? '' : 's'} · ${fmtB(used)} in this browser · updated ${fmtD(p.updated)}</p>
-     <div class="pj-tabs" role="tablist">${[['pid', 'P&amp;IDs', cnt('pid')], ['iso', 'Isometrics', cnt('iso')], ['spec', 'Piping spec', cnt('spec')], ['stress', 'Stress isos', cnt('stress')], ['notes', 'Notes', null]].map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-tab="${k}">${l}${n != null ? ` (${n})` : ''}</button>`).join('')}</div>${pane}
+     <div class="pj-tabs" role="tablist">${[['pid', 'P&amp;IDs', cnt('pid')], ['iso', 'Isometrics', cnt('iso')], ['spec', 'Piping spec', cnt('spec')], ['stress', 'Stress isos', cnt('stress')], ['vendor', 'Vendor dwgs', cnt('vendor')], ['notes', 'Notes', null]].map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-tab="${k}">${l}${n != null ? ` (${n})` : ''}</button>`).join('')}</div>${pane}
      <div class="pj-row" style="border-top:1px solid var(--rule,#E2E8F0);padding-top:12px"><button type="button" data-a="export">Export project file</button><button type="button" data-a="import">Open a project file</button><span style="flex:1"></span><button type="button" class="del" data-a="delete">Delete project</button></div>
      <p class="pj-m">Stored in this browser only. Clearing site data removes it, so export a project file as a backup.</p>` : '<p class="pj-m">Choose a project to see its files.</p>'}`; }
   dlg.innerHTML = `<div class="pj"><div class="pj-top"><h2 id="pjH">Projects${PRO.tag()}</h2><button type="button" class="pj-x" data-a="close" aria-label="Close">×</button></div>${body}<input type="file" accept=".piperef" hidden data-imp></div>`;
