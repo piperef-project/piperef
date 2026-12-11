@@ -1,5 +1,5 @@
 /* Shared PDF page viewer and markup toolbar for the Smart tools (iso checker, vendor drawing checker). */
-import {COLORS} from './mk.js?v=20261210d';
+import {COLORS} from './mk.js?v=20261211a';
 const CSS = `SCOPE .ik-v{position:relative;height:min(64vh,720px);background:#E9ECEF;overflow:hidden;touch-action:none;cursor:grab}:root[data-theme=dark] SCOPE .ik-v{background:#1b2230}
 SCOPE .ik-v.drag{cursor:grabbing}SCOPE .ik-v canvas{position:absolute;left:0;top:0;transform-origin:0 0}
 SCOPE .ik-vt{position:absolute;right:8px;top:8px;display:grid;gap:6px;z-index:2}
