@@ -76,6 +76,7 @@ const ITEMS=[];
 NAV_GROUPS.forEach(([g,ks])=>ks.forEach(k=>ITEMS.push({k,t:(TABS.find(t=>t[0]===k)||[,k])[1],d:HOME_DESC[k]||'',s:TAB_STD[k]==='All tables'?'':TAB_STD[k]||'',g,href:PAGE[k],kw:KW[k]||'',ic:TAB_ICON[k]})));
 CALCS.forEach(([id,t,d,kw])=>ITEMS.push({k:'calc',t,d,s:'Calculator',g:'Calculators',href:'calculators.html#'+id,kw,ic:ICO.calc}));
 ITEMS.push({k:'contact',t:'Contact & corrections',d:HOME_DESC.contact||'',s:'',g:'Help',href:PAGE.contact,kw:KW.contact,ic:TAB_ICON.contact});ITEMS.push({k:'about',t:'About Pipe Ref',d:HOME_DESC.about||'',s:'',g:'Help',href:PAGE.about,kw:KW.about,ic:TAB_ICON.about});
+window.__PR_ITEMS=ITEMS;
 
 /* ---------- query parsing ---------- */
 const SIZE_KEYS=PIPE.map(p=>p[0]);
@@ -313,3 +314,5 @@ if(location.hash)window.addEventListener('load',()=>op(location.hash));})();
  window.__chatAlertsRun=()=>{ls('pr_chat_chk',0);run();};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(run,800));else setTimeout(run,800);
  setInterval(()=>{if(!document.hidden)run();},150000);})();
+/* Ask Pipe Ref chat bubble, loaded when the page is idle */
+(()=>{const go=()=>{if(window.__askLoaded)return;window.__askLoaded=1;const s=document.createElement('script');s.src='assets/ask.js?v=20261214a';s.defer=true;document.head.appendChild(s);};('requestIdleCallback' in window)?requestIdleCallback(go,{timeout:4000}):setTimeout(go,2000);})();

@@ -140,7 +140,8 @@ function initForum(P){
    ta.value='';grow();clearReply();setWho();}
   catch(err){sayHint(err.message,1);}
   btn.disabled=false;ta.focus();});
- setWho();openRoom(ROOM);loadRooms();start();setInterval(()=>{if(!document.hidden&&TAB==='forum')loadRooms();},60000);
+ setWho();openRoom(ROOM);loadRooms();start();
+ (()=>{try{const d=JSON.parse(sessionStorage.getItem('pr_ask_draft')||'null');if(d&&d.text){sessionStorage.removeItem('pr_ask_draft');if(d.room&&TOP[d.room]&&d.room!==ROOM)openRoom(d.room);ta.value=d.text;ta.dispatchEvent(new Event('input'));setTimeout(()=>{ta.focus();ta.scrollIntoView({block:'center'});},120);}}catch(e){}})();setInterval(()=>{if(!document.hidden&&TAB==='forum')loadRooms();},60000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&TAB==='forum')poll(false);});}
 
 window.renderLearn=()=>{const k=typeof TAB!=='undefined'?TAB:'';const P=document.getElementById('p-'+k);if(!P)return;
