@@ -60,7 +60,7 @@ const css=`
 .ask-hd .ask-fs{width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}.ask-hd .ask-fs:hover{background:var(--paper);color:var(--ink)}
 .ask-pn.ask-full{right:0;bottom:0;width:auto;height:auto;border-radius:0;border:0;border-left:1px solid var(--rule);box-shadow:none;z-index:60}
 .ask-pn.ask-full .ask-log{padding-left:24px;padding-right:24px}.ask-pn.ask-full .ask-f,.ask-pn.ask-full .ask-ft{padding-left:24px;padding-right:24px}
-.ask-pn.ask-full .ask-hd{padding-left:24px;padding-right:18px}.ask-pn.ask-full .ask-m{max-width:min(92%,1000px)}.ask-pn.ask-full .ask-m,.ask-pn.ask-full .ask-hi{font-size:15px}
+.ask-pn.ask-full .ask-hd{padding-left:24px;padding-right:18px}html.ask-lock,html.ask-lock body{overflow:hidden!important}.ask-log{overscroll-behavior:contain}.ask-pn.ask-full .ask-m{max-width:min(92%,1000px)}.ask-pn.ask-full .ask-m,.ask-pn.ask-full .ask-hi{font-size:15px}
 .ask-hd button:hover{background:var(--paper-2);color:var(--ink)}
 .ask-log{flex:1;overflow-y:auto;padding:14px 14px 6px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
 .ask-m{max-width:92%;font-size:14px;line-height:1.5}
@@ -122,8 +122,10 @@ document.body.append(fab,pn);
 const log=pn.querySelector('#askLog'),form=pn.querySelector('#askForm'),ta=form.querySelector('textarea'),sendB=form.querySelector('button'),leftEl=pn.querySelector('#askLeft');
 
 /* ---------- state (kept for this tab, so the chat survives page changes) ---------- */
-let S=ss('pr_ask')||{msgs:[],left:null,limit:null};
-const save=()=>ss('pr_ask',{msgs:S.msgs.slice(-30),left:S.left,limit:S.limit});
+/* the chat is kept in this browser for 8 hours after the last message, so a refresh or a new tab keeps it */
+const KEEP=8*36e5,CK='pr_ask_chat';
+let S=(()=>{try{const c=JSON.parse(localStorage.getItem(CK)||'null');if(c&&Date.now()-(c.t||0)<KEEP)return{msgs:(c.msgs||[]).filter(m=>m&&m.r!=='wait'),left:c.left??null,limit:c.limit??null,t:c.t};localStorage.removeItem(CK);}catch(e){}return ss('pr_ask')||{msgs:[],left:null,limit:null};})();
+const save=()=>{const busy=S.msgs.some(m=>m.r==='wait');if(!busy)S.t=Date.now();try{localStorage.setItem(CK,JSON.stringify({t:S.t||Date.now(),msgs:S.msgs.filter(m=>m.r!=='wait').slice(-30),left:S.left,limit:S.limit}));}catch(e){ss('pr_ask',{msgs:S.msgs.slice(-30),left:S.left,limit:S.limit});}};
 let busy=false;
 const here=()=>(document.querySelector('h1')||{}).textContent||document.title.replace(/\s*\|.*$/,'');
 const EX=['Which flange class do I need for 40 bar at 250 °C in A105?','Which tool helps me check an isometric against the P&ID?','How much straight run does an orifice meter need?','Minimum spacing between two 6 inch lines on a rack?'];
@@ -158,11 +160,11 @@ const fsb=pn.querySelector('.ask-fs');
 function fitFull(){if(!pn.classList.contains('ask-full'))return;const m=document.getElementById('main'),h=document.querySelector('header.top');
  const l=m?Math.max(0,m.getBoundingClientRect().left):0,t=h?Math.max(0,h.getBoundingClientRect().bottom):0;pn.style.left=l+'px';pn.style.top=t+'px';}
 addEventListener('resize',fitFull);{const sd=document.getElementById('side');if(sd&&window.ResizeObserver)new ResizeObserver(fitFull).observe(sd);const mm=document.getElementById('main');if(mm&&window.ResizeObserver)new ResizeObserver(fitFull).observe(mm);}
-function setFull(on){on=!!on;if(pn.classList.contains('ask-full')===on)return;pn.classList.toggle('ask-full',on);if(on)fitFull();else{pn.style.left='';pn.style.top='';}fsb.innerHTML=on?'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>':'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';fsb.setAttribute('aria-label',on?'Shrink':'Expand');fsb.title=on?'Shrink':'Expand';
+function setFull(on){on=!!on;if(pn.classList.contains('ask-full')===on)return;pn.classList.toggle('ask-full',on);document.documentElement.classList.toggle('ask-lock',on);const mn=document.getElementById('main');if(mn){if(on)mn.setAttribute('inert','');else mn.removeAttribute('inert');}ss('pr_ask_full',on?1:0);if(on)fitFull();else{pn.style.left='';pn.style.top='';}fsb.innerHTML=on?'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>':'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';fsb.setAttribute('aria-label',on?'Shrink':'Expand');fsb.title=on?'Shrink':'Expand';
  const l=document.getElementById('askLog');if(l)l.scrollTop=l.scrollHeight;}
 fsb.addEventListener('click',()=>setFull(!pn.classList.contains('ask-full')));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pn.classList.contains('ask-full')&&!pn.hidden){e.stopPropagation();setFull(0);}},true);
-pn.querySelector('.ask-new').addEventListener('click',()=>{S.msgs=[];save();render();ta.focus();});
+pn.querySelector('.ask-new').addEventListener('click',()=>{S.msgs=[];save();try{localStorage.removeItem(CK);}catch(e){}render();ta.focus();});
 pn.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();close();}});
 window.openAsk=q=>{open();if(q){ta.value=q;ta.focus();}};
 
@@ -210,5 +212,5 @@ document.addEventListener('click',e=>{const a=e.target.closest('a.askbtn,a[data-
 /* step aside while the What's new panel is open */
 let syncQ=0;const sync=()=>{syncQ=0;const n=document.querySelector('.nw');const on=!!(n&&!n.hidden&&n.offsetParent!==null&&getComputedStyle(n).visibility!=='hidden');fab.style.display=on?'none':'';};
 new MutationObserver(()=>{if(!syncQ)syncQ=requestAnimationFrame(sync);}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class','style']});sync();
-if(ss('pr_ask_open'))open();else render();
+if(ss('pr_ask_open')){open();if(ss('pr_ask_full'))setFull(1);}else render();
 })();
