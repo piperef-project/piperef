@@ -58,9 +58,9 @@ const css=`
 .ask-hd .ask-x,.ask-hd .ask-new{margin-left:auto;width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}
 .ask-hd .ask-new{margin-left:auto;width:auto;padding:0 10px;white-space:nowrap;font:500 13px var(--f-body)}.ask-hd .ask-new+.ask-fs,.ask-hd .ask-fs+.ask-x{margin-left:0}
 .ask-hd .ask-fs{width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}.ask-hd .ask-fs:hover{background:var(--paper);color:var(--ink)}
-.ask-pn.ask-full{inset:0;right:0;bottom:0;width:100vw;height:100vh;height:100dvh;border-radius:0;border:0;z-index:120}
+.ask-pn.ask-full{right:0;bottom:0;width:auto;height:auto;border-radius:0;border:0;border-left:1px solid var(--rule);box-shadow:none;z-index:60}
 .ask-pn.ask-full .ask-log,.ask-pn.ask-full .ask-f,.ask-pn.ask-full .ask-ft{width:100%;max-width:860px;margin-left:auto;margin-right:auto}
-.ask-pn.ask-full .ask-hd{padding-left:max(16px,calc(50vw - 430px));padding-right:max(12px,calc(50vw - 430px))}
+.ask-pn.ask-full .ask-hd{padding-left:max(16px,calc((100% - 860px) / 2));padding-right:max(12px,calc((100% - 860px) / 2))}
 .ask-hd button:hover{background:var(--paper-2);color:var(--ink)}
 .ask-log{flex:1;overflow-y:auto;padding:14px 14px 6px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
 .ask-m{max-width:92%;font-size:14px;line-height:1.5}
@@ -154,7 +154,11 @@ function close(){setFull(0);pn.hidden=true;fab.setAttribute('aria-expanded','fal
 fab.addEventListener('click',open);
 pn.querySelector('.ask-x').addEventListener('click',close);
 const fsb=pn.querySelector('.ask-fs');
-function setFull(on){on=!!on;if(pn.classList.contains('ask-full')===on)return;pn.classList.toggle('ask-full',on);fsb.innerHTML=on?'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>':'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';fsb.setAttribute('aria-label',on?'Shrink':'Expand');fsb.title=on?'Shrink':'Expand';
+/* Expand fills the page's content area: below the top bar and right of the side menu */
+function fitFull(){if(!pn.classList.contains('ask-full'))return;const m=document.getElementById('main'),h=document.querySelector('header.top');
+ const l=m?Math.max(0,m.getBoundingClientRect().left):0,t=h?Math.max(0,h.getBoundingClientRect().bottom):0;pn.style.left=l+'px';pn.style.top=t+'px';}
+addEventListener('resize',fitFull);{const sd=document.getElementById('side');if(sd&&window.ResizeObserver)new ResizeObserver(fitFull).observe(sd);const mm=document.getElementById('main');if(mm&&window.ResizeObserver)new ResizeObserver(fitFull).observe(mm);}
+function setFull(on){on=!!on;if(pn.classList.contains('ask-full')===on)return;pn.classList.toggle('ask-full',on);if(on)fitFull();else{pn.style.left='';pn.style.top='';}fsb.innerHTML=on?'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>':'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';fsb.setAttribute('aria-label',on?'Shrink':'Expand');fsb.title=on?'Shrink':'Expand';
  const l=document.getElementById('askLog');if(l)l.scrollTop=l.scrollHeight;}
 fsb.addEventListener('click',()=>setFull(!pn.classList.contains('ask-full')));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pn.classList.contains('ask-full')&&!pn.hidden){e.stopPropagation();setFull(0);}},true);
