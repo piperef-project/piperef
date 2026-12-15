@@ -315,4 +315,4 @@ if(location.hash)window.addEventListener('load',()=>op(location.hash));})();
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(run,800));else setTimeout(run,800);
  setInterval(()=>{if(!document.hidden)run();},150000);})();
 /* Ask Pipe Ref chat bubble, loaded when the page is idle */
-(()=>{const go=()=>{if(window.__askLoaded)return;window.__askLoaded=1;const s=document.createElement('script');s.src='assets/ask.js?v=20261215d';s.defer=true;document.head.appendChild(s);};('requestIdleCallback' in window)?requestIdleCallback(go,{timeout:4000}):setTimeout(go,2000);})();
+(()=>{const go=()=>{if(window.__askLoaded)return;window.__askLoaded=1;const s=document.createElement('script');s.src='assets/ask.js?v=20261215e';s.defer=true;document.head.appendChild(s);};('requestIdleCallback' in window)?requestIdleCallback(go,{timeout:4000}):setTimeout(go,2000);})();

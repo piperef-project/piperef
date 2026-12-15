@@ -1,6 +1,6 @@
 /* Pipe Ref Pro on the client: Pro key state, the "Pro feature" prompt, and saved workspaces (IndexedDB, this browser only).
    The key is checked against shop.piperef.net at most every 2 days; files in a workspace never leave the device. */
-import { zip, unzip, save } from './xlsxw.js?v=20261215d';
+import { zip, unzip, save } from './xlsxw.js?v=20261215e';
 const API = 'https://shop.piperef.net/api/pro', LS = 'piperef-pro';
 const read = () => { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch { return null; } };
 const write = v => { try { v ? localStorage.setItem(LS, JSON.stringify(v)) : localStorage.removeItem(LS); } catch {} };
@@ -8,11 +8,11 @@ export const state = () => read();
 export const active = () => { const s = read(); return !!(s && s.key && s.exp > Date.now() && !s.revoked); };
 const MOVED = 'piperef-pro-moved';
 /* This key is now active in another browser: drop to free here and say so once. */
-function moved() { write(null); try { localStorage.setItem(MOVED, '1'); } catch {} document.dispatchEvent(new Event('pro-change')); notice(); }
+function moved(out) { write(null); try { localStorage.setItem(MOVED, out ? 'out' : '1'); } catch {} document.dispatchEvent(new Event('pro-change')); notice(); }
 function notice() {
   let f = null; try { f = localStorage.getItem(MOVED); } catch {} if (!f || !document.body) return; try { localStorage.removeItem(MOVED); } catch {}
   css(); const n = document.createElement('div'); n.className = 'pro-moved'; n.setAttribute('role', 'status');
-  n.innerHTML = `<p><b>Pro is off in this browser.</b> Your Pro key was used in another browser, and a key works in one browser at a time. Enter the key again to move Pro back here.</p><div><a href="${PRO_URL}#key" target="_top">Enter my key</a><button type="button">OK</button></div>`;
+  n.innerHTML = `<p><b>Pro is off in this browser.</b> ${f === 'out' ? 'This browser was logged out of Pro from the admin page. Enter the key again to log in.' : 'Your Pro key was used in another browser, and a key works in one browser at a time. Enter the key again to move Pro back here.'}</p><div><a href="${PRO_URL}#key" target="_top">Enter my key</a><button type="button">OK</button></div>`;
   n.addEventListener('click', e => { if (e.target.closest('button')) n.remove(); }); document.body.appendChild(n);
 }
 /* claim: this browser takes the key (entering it on the Pro page); otherwise just confirm the key is still here. */
@@ -21,13 +21,13 @@ export async function check(key, force, claim) {
   if (!force && !claim && s && s.key === key && Date.now() - (s.checked || 0) < 6e5) return s;
   try {
     const r = await fetch(API + '/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, sid: s?.key === key ? s.sid : lastSid(key), claim: !!claim }) }), j = await r.json();
-    if (r.status === 409 && j.moved) { if (s?.key === key) moved(); throw new Error(j.message); }
+    if (r.status === 409 && j.moved) { if (s?.key === key) moved(j.out); throw new Error(j.message); }
     if (!r.ok) { if (r.status === 404 && !claim) write(null); throw new Error(j.message || 'Could not check the key.'); }
     const v = { key, sid: j.sid, exp: j.exp, plan: j.plan, email: j.email, revoked: !j.active && j.exp > Date.now(), checked: Date.now() }; write(v); return v;
   } catch (e) { if (force || claim) throw e; return read(); }
 }
 /* a download link or other server call answered 409: same as above */
-export function wasMoved(j) { if (j && j.moved) { moved(); return true; } return false; }
+export function wasMoved(j) { if (j && j.moved) { moved(j.out); return true; } return false; }
 export function setKey(v) { write({ ...v, checked: Date.now() }); }
 /* Log out: Pro is off in this browser. The session id is kept so logging in again here does not count as moving the key. */
 const LAST = 'piperef-pro-last';
