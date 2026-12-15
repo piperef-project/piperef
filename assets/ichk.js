@@ -1,13 +1,13 @@
 /* Iso checker (Pipe Ref Pro): check one isometric against the P&IDs, the piping spec (PMS), the stress isometrics and its
    previous revision, all from the active project, on one screen. Automatic first-pass checks, a checklist and an Excel report.
    Files are read in this browser only (pdf.js, Apache-2.0); nothing is uploaded. */
-import * as PRO from './procore.js?v=20261215b';
-import * as PJ from './proj.js?v=20261215b';
-import {parsePDF, parsePCF, combine} from './imcore.js?v=20261215b';
-import {lib, readPage, U, LINE1, LINE2} from './pidtext.js?v=20261215b';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261215b';
-import {Markup, snapper, exportPdf} from './mk.js?v=20261215b';
-import {View, viewCss, tbHTML, loadPic, pdfLib} from './view.js?v=20261215b';
+import * as PRO from './procore.js?v=20261215c';
+import * as PJ from './proj.js?v=20261215c';
+import {parsePDF, parsePCF, combine} from './imcore.js?v=20261215c';
+import {lib, readPage, U, LINE1, LINE2} from './pidtext.js?v=20261215c';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261215c';
+import {Markup, snapper, exportPdf} from './mk.js?v=20261215c';
+import {View, viewCss, tbHTML, loadPic, pdfLib} from './view.js?v=20261215c';
 const P = document.getElementById('p-ichk');
 const $ = s => P.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

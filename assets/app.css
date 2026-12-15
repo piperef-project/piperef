@@ -1347,3 +1347,27 @@ body.no-pro :is(.fi-sv table,#mtOut,#clList,.cl-list,.fj-out,#imRes,#ptRes,#ptCh
 
 .dc-hn{margin:8px 0 0;padding:8px 10px;border-radius:10px;font-size:13.5px;line-height:1.45}.dc-hn.ok{background:#ECFDF3;color:#05603A}.dc-hn.no{background:#FEF3F2;color:#912018}
 :root[data-theme=dark] .dc-hn.ok{background:#0B2A1C;color:#A6F4C5}:root[data-theme=dark] .dc-hn.no{background:#2D1512;color:#FECDCA}
+
+/* Pipe Ref AI tile on the home page */
+.dir-tiles .dt-ai{grid-column:1/-1;text-decoration:none;color:inherit;background:var(--sheet);border:2px solid var(--accent);padding:18px 20px;gap:16px;flex-wrap:wrap}
+.dt-ai .dt-ic{background:var(--accent)}.dt-ai .dt-ic svg{stroke:#fff}
+.dt-ai .dt-tx{flex:1 1 300px}
+.dt-ai .dt-tx b{font-size:18px;display:flex;align-items:center;gap:8px}
+.dt-ai .dt-tx small{white-space:normal;line-height:1.45;font-size:13px}
+.dt-new{font-style:normal;font-size:11px;font-weight:750;line-height:1;padding:4px 7px;border-radius:999px;background:#FACC15;color:#0B1F4D}
+.dt-q{flex:1 1 260px;display:flex;align-items:center;gap:10px;min-height:46px;padding:0 6px 0 14px;border:1px solid var(--rule-strong);border-radius:12px;background:var(--paper);color:var(--muted);font-size:14.5px;transition:border-color .15s,box-shadow .15s}
+.dt-q span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dt-q i{flex:none;width:34px;height:34px;border-radius:9px;background:var(--accent);position:relative}
+.dt-q i::after{content:"";position:absolute;left:10px;top:13px;width:8px;height:8px;border-right:2px solid #fff;border-top:2px solid #fff;transform:rotate(45deg)}
+.dt-ai:hover .dt-q{border-color:var(--accent);box-shadow:var(--glow)}
+.dt-ai:hover{box-shadow:0 12px 28px rgba(24,73,169,.18)}
+
+.brain{display:block}.brain .bo{fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}.brain .bf{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;opacity:.55}
+.brain .bl{fill:none;stroke:#FACC15;stroke-width:1.1;stroke-dasharray:2.5 3;opacity:.75;animation:brl 1.2s linear infinite}
+.brain .bn{fill:#FACC15;transform-box:fill-box;transform-origin:center;animation:brn 1.6s ease-in-out infinite}
+@keyframes brl{to{stroke-dashoffset:-11}}@keyframes brn{0%,100%{opacity:.45;transform:scale(.8)}45%{opacity:1;transform:scale(1.35)}}
+@media (prefers-reduced-motion:reduce){.brain .bl,.brain .bn{animation:none}}
+.dt-ai .dt-brain{flex:0 0 52px;height:52px;border-radius:14px;color:#fff;box-shadow:0 0 0 0 rgba(24,73,169,.35);animation:aiGlow 2.6s ease-in-out infinite}.dt-ai .dt-brain .brain{width:40px;height:40px}
+.dt-ai:hover .brain .bn{animation-duration:.8s}.dt-ai:hover .brain .bl{animation-duration:.5s}
+@keyframes aiGlow{50%{box-shadow:0 0 0 8px rgba(24,73,169,0)}0%{box-shadow:0 0 0 0 rgba(24,73,169,.35)}}
+@media (prefers-reduced-motion:reduce){.dt-ai .dt-brain{animation:none}}
