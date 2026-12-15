@@ -1,6 +1,6 @@
 /* Pipe Ref Pro on the client: Pro key state, the "Pro feature" prompt, and saved workspaces (IndexedDB, this browser only).
    The key is checked against shop.piperef.net at most every 2 days; files in a workspace never leave the device. */
-import { zip, unzip, save } from './xlsxw.js?v=20261215c';
+import { zip, unzip, save } from './xlsxw.js?v=20261215d';
 const API = 'https://shop.piperef.net/api/pro', LS = 'piperef-pro';
 const read = () => { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch { return null; } };
 const write = v => { try { v ? localStorage.setItem(LS, JSON.stringify(v)) : localStorage.removeItem(LS); } catch {} };
@@ -20,7 +20,7 @@ export async function check(key, force, claim) {
   const s = read(); key = (key || s?.key || '').trim().toUpperCase(); if (!key) return null;
   if (!force && !claim && s && s.key === key && Date.now() - (s.checked || 0) < 6e5) return s;
   try {
-    const r = await fetch(API + '/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, sid: s?.key === key ? s.sid : undefined, claim: !!claim }) }), j = await r.json();
+    const r = await fetch(API + '/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, sid: s?.key === key ? s.sid : lastSid(key), claim: !!claim }) }), j = await r.json();
     if (r.status === 409 && j.moved) { if (s?.key === key) moved(); throw new Error(j.message); }
     if (!r.ok) { if (r.status === 404 && !claim) write(null); throw new Error(j.message || 'Could not check the key.'); }
     const v = { key, sid: j.sid, exp: j.exp, plan: j.plan, email: j.email, revoked: !j.active && j.exp > Date.now(), checked: Date.now() }; write(v); return v;
@@ -29,7 +29,10 @@ export async function check(key, force, claim) {
 /* a download link or other server call answered 409: same as above */
 export function wasMoved(j) { if (j && j.moved) { moved(); return true; } return false; }
 export function setKey(v) { write({ ...v, checked: Date.now() }); }
-export function signOut() { write(null); }
+/* Log out: Pro is off in this browser. The session id is kept so logging in again here does not count as moving the key. */
+const LAST = 'piperef-pro-last';
+function lastSid(key) { try { const l = JSON.parse(localStorage.getItem(LAST) || 'null'); return l && l.key === key ? l.sid : undefined; } catch { return undefined; } }
+export function signOut() { const s = read(); try { if (s?.key) localStorage.setItem(LAST, JSON.stringify({ key: s.key, sid: s.sid })); } catch {} write(null); }
 if (read()?.key) check().catch(() => {});
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && read()?.key) check().catch(() => {}); });
 setTimeout(() => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', notice); else notice(); }, 0);

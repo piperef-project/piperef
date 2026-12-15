@@ -1,5 +1,5 @@
 /* Pipe Ref Pro page: plans, Razorpay checkout, Pro key entry, member downloads. */
-import * as PRO from './procore.js?v=20261215c';
+import * as PRO from './procore.js?v=20261215d';
 const P = document.getElementById('p-pro');
 const API = 'https://shop.piperef.net/api/pro';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -75,7 +75,7 @@ function render() {
     <h3 style="margin:6px 0 0;font-size:16px">Your downloads</h3>
     ${FILES.length ? Object.entries(grp).map(([g, fs]) => `<h4 style="margin:6px 0 0;font-size:14px;color:var(--muted)">${esc(g)}</h4><ul class="pp-dl">${fs.map(f => `<li><div><b>${esc(f.title)}</b>${f.desc ? `<small>${esc(f.desc)}</small>` : ''}<small>${esc(f.name)} · ${Math.max(1, Math.round(f.size / 1024))} KB</small></div><button type="button" class="pp-btn" data-dl="${esc(f.id)}">Download</button></li>`).join('')}</ul>`).join('') : '<p class="pp-msg">Downloads are being added. Check back soon.</p>'}
     <p class="pp-msg" id="ppDlMsg" role="status"></p>
-    <div class="pp-row"><button type="button" class="pp-btn alt" data-extend>Extend Pro</button><button type="button" class="pp-btn alt" data-out>Remove key from this browser</button></div></section>` : ''}
+    <div class="pp-row"><button type="button" class="pp-btn alt" data-extend>Extend Pro</button><button type="button" class="pp-btn alt" data-out>Log out of Pro</button></div></section>` : ''}
   <section class="pp-sec" id="plans"><h2>${on ? 'Extend Pro' : 'Choose a plan'}</h2><div class="pp-plans">
    ${PLANS.map(p => `<div class="pp-plan${p.id === 'y' ? ' best' : ''}"><h2>${p.id === 'y' ? 'Yearly' : 'Monthly'}</h2>${p.id === 'y' ? '<span class="pp-save">Save 37%</span>' : ''}
      <div class="pp-price">₹${p.inr.toLocaleString('en-IN')} <small>/ ${p.id === 'y' ? 'year' : 'month'}</small></div><p>${p.days} days of Pro${p.id === 'y' ? ', about ₹125 a month' : ''}. Pay once with UPI, card or net banking. No auto-renewal.</p>
@@ -134,7 +134,7 @@ function buy(plan) {
 P.addEventListener('click', async e => {
   const b = e.target.closest('[data-buy]'); if (b) return buy(b.dataset.buy);
   if (e.target.closest('[data-extend]')) return P.querySelector('#plans').scrollIntoView({ behavior: 'smooth' });
-  if (e.target.closest('[data-out]')) { if (confirm('Remove the Pro key from this browser? You can enter it again any time.')) { PRO.signOut(); render(); document.dispatchEvent(new Event('pro-change')); } return; }
+  if (e.target.closest('[data-out]')) { if (confirm('Log out of Pro in this browser? Pipe Ref switches to the free version. You can log in again any time with your key.')) { PRO.signOut(); render(); document.dispatchEvent(new Event('pro-change')); } return; }
   const dl = e.target.closest('[data-dl]'); if (dl) { const m = P.querySelector('#ppDlMsg'); dl.disabled = true; m.className = 'pp-msg'; m.textContent = 'Preparing your download…';
     try { const r = await fetch(API + '/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: PRO.state()?.key, sid: PRO.state()?.sid, f: dl.dataset.dl }) }), j = await r.json();
       if (PRO.wasMoved(j)) { render(); return; }
