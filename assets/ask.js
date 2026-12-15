@@ -145,7 +145,11 @@ function render(){
 }
 
 /* ---------- open / close ---------- */
-function open(){pn.hidden=false;fab.setAttribute('aria-expanded','true');render();setTimeout(()=>ta.focus(),30);ss('pr_ask_open',1);}
+/* the real number left today, counted per network on the server, so a new browser shows the same count */
+let leftAt=0;function syncLeft(force){if(!LIVE||(!force&&Date.now()-leftAt<6e4))return;leftAt=Date.now();const p=pro();
+ fetch(API+'/api/ask/left',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:p?p.key:'',sid:p?p.sid:''})}).then(r=>r.ok?r.json():null).then(j=>{if(!j||typeof j.left!=='number')return;S.left=j.left;S.limit=j.limit;save();paintLeft();}).catch(()=>{});}
+document.addEventListener('pro-change',()=>{S.left=null;paintLeft();syncLeft(1);});
+function open(){pn.hidden=false;syncLeft();fab.setAttribute('aria-expanded','true');render();setTimeout(()=>ta.focus(),30);ss('pr_ask_open',1);}
 function close(){setFull(0);pn.hidden=true;fab.setAttribute('aria-expanded','false');fab.focus();ss('pr_ask_open',0);}
 fab.addEventListener('click',open);
 pn.querySelector('.ask-x').addEventListener('click',close);
