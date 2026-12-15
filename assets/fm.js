@@ -4,7 +4,7 @@
    Globals from app.js: U, SEL, setSel, store, seg, bindSeg, tbl, DN, FL, flRow, RF, PIPEMAP. window.B1647 from b1647.js. */
 (function(){
 const P=document.getElementById('p-fm');if(!P)return;
-const V='20261215g';
+const V='20261215h';
 if(!window.B1647){P.innerHTML='<p class="note">Loading flange data…</p>';import('./b1647.js?v='+V).then(()=>start()).catch(()=>start());return;}
 start();
 function start(){

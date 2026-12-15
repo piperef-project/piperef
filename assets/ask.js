@@ -59,8 +59,8 @@ const css=`
 .ask-hd .ask-new{margin-left:auto;width:auto;padding:0 10px;white-space:nowrap;font:500 13px var(--f-body)}.ask-hd .ask-new+.ask-fs,.ask-hd .ask-fs+.ask-x{margin-left:0}
 .ask-hd .ask-fs{width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}.ask-hd .ask-fs:hover{background:var(--paper);color:var(--ink)}
 .ask-pn.ask-full{right:0;bottom:0;width:auto;height:auto;border-radius:0;border:0;border-left:1px solid var(--rule);box-shadow:none;z-index:60}
-.ask-pn.ask-full .ask-log,.ask-pn.ask-full .ask-f,.ask-pn.ask-full .ask-ft{width:100%;max-width:860px;margin-left:auto;margin-right:auto}
-.ask-pn.ask-full .ask-hd{padding-left:max(16px,calc((100% - 860px) / 2));padding-right:max(12px,calc((100% - 860px) / 2))}
+.ask-pn.ask-full .ask-log{padding-left:24px;padding-right:24px}.ask-pn.ask-full .ask-f,.ask-pn.ask-full .ask-ft{padding-left:24px;padding-right:24px}
+.ask-pn.ask-full .ask-hd{padding-left:24px;padding-right:18px}.ask-pn.ask-full .ask-m{max-width:min(92%,1000px)}.ask-pn.ask-full .ask-m,.ask-pn.ask-full .ask-hi{font-size:15px}
 .ask-hd button:hover{background:var(--paper-2);color:var(--ink)}
 .ask-log{flex:1;overflow-y:auto;padding:14px 14px 6px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
 .ask-m{max-width:92%;font-size:14px;line-height:1.5}
