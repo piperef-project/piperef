@@ -2,12 +2,12 @@
    errors inside the drawing itself: nozzle table against the views, sizes, ratings and facings, flange rating against design
    conditions, test pressure, weights, title block and revisions, unfinished values. Mark it up and download it with comments.
    Files are read in this browser only (pdf.js Apache-2.0, pdf-lib MIT); nothing is uploaded. */
-import * as PRO from './procore.js?v=20261215i';
-import * as PJ from './proj.js?v=20261215i';
-import {lib, readPage, U, dwgNo} from './pidtext.js?v=20261215i';
-import {save as saveFile} from './xlsxw.js?v=20261215i';
-import {Markup, exportPdf} from './mk.js?v=20261215i';
-import {View, viewCss, tbHTML, loadPic, pdfLib} from './view.js?v=20261215i';
+import * as PRO from './procore.js?v=20261216a';
+import * as PJ from './proj.js?v=20261216a';
+import {lib, readPage, U, dwgNo} from './pidtext.js?v=20261216a';
+import {save as saveFile} from './xlsxw.js?v=20261216a';
+import {Markup, exportPdf} from './mk.js?v=20261216a';
+import {View, viewCss, tbHTML, loadPic, pdfLib} from './view.js?v=20261216a';
 const P = document.getElementById('p-vdc');
 const $ = s => P.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

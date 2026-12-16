@@ -31,6 +31,22 @@ if(!document.getElementById('corr-css')){const st=document.createElement('style'
 .cr-how{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;list-style:none;padding:0;margin:0}
 .cr-how li{border:1px solid var(--rule);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.45;color:var(--ink-2)}.cr-how li .cr-st{margin-bottom:6px}
 .cr-scroll{overflow-x:auto}
+.pl-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.pl-chips{display:flex;gap:6px;flex-wrap:wrap}.pl-chips button{min-height:34px;padding:0 12px;border-radius:99px;border:1px solid var(--rule-strong);background:var(--sheet);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.pl-chips button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
+.pl-q{flex:1 1 180px;height:36px;border:1px solid var(--rule-strong);border-radius:var(--r);padding:0 10px;font:inherit;font-size:14px;background:var(--sheet);color:var(--ink)}
+.pl-list{display:grid;gap:10px}
+.pl-it{border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:grid;gap:6px}
+.pl-it.mine{border-color:var(--accent)}
+.pl-top{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:12.5px;color:var(--muted)}
+.pl-top a{font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums;text-decoration:none}.pl-top a:hover{color:var(--accent)}
+.pl-ty{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--accent-soft,#EAF0FB);color:var(--accent)}
+.pl-msg{margin:0;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.pl-msg.cut{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pl-more{justify-self:start;border:0;background:none;color:var(--accent);font:inherit;font-size:13px;padding:0;cursor:pointer}
+.pl-rep{font-size:13.5px;line-height:1.5;padding:8px 10px;border-radius:8px;background:var(--paper-2,#F5F7FA);border-left:3px solid var(--accent)}
+.pl-rep b{font-size:12px;color:var(--muted);display:block}
+.pl-pg{margin-top:12px;display:flex;justify-content:center}
 .cr-t td,.cr-t th{text-align:left!important}
 .ver-chip{text-decoration:none}.ver-chip:hover{border-color:var(--accent)}
 @media (max-width:760px){.cr-how{grid-template-columns:1fr 1fr}.cr-t .hide-s{display:none}}
@@ -40,6 +56,12 @@ if(!document.getElementById('corr-css')){const st=document.createElement('style'
 const PAGES=(typeof TABS!=='undefined'?TABS:[]).filter(t=>!['home','contact','iso','mto'].includes(t[0]));
 const LBL=k=>(PAGES.find(t=>t[0]===k)||[k,k])[1];
 const STS={submitted:'Submitted',review:'Under review',verified:'Verified, corrected',closed:'Closed, no change needed'};
+/* status words for messages that are not corrections */
+const STO={submitted:'Received',review:'Under review',verified:'Done',closed:'Closed'};
+const stl=(it)=>(it.type&&it.type!=='Correction'?STO:STS)[it.status]||it.status;
+const TYL={'Correction':'Correction','Question':'Question','New tool idea':'Idea','New idea':'Idea','Feedback':'Feedback','Change request':'Change request'};
+const TYF=[['all','All'],['Correction','Corrections'],['Question','Questions'],['idea','Ideas'],['Feedback','Feedback'],['Change request','Change requests']];
+let plT='all',plQ='',plN=20;
 const KEY='pr_corr_sent';
 const mine=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){return[]}};
 const saveMine=a=>{try{localStorage.setItem(KEY,JSON.stringify(a.slice(-50)))}catch(e){}};
@@ -66,6 +88,7 @@ const guess=()=>{const v=(inp.value||'').toLowerCase().replace(/[^a-z0-9]+/g,' '
 sel.value=guess();
 const meta=document.createElement('div');meta.className='cr-meta cf-corr';meta.setAttribute('aria-live','polite');
 F.querySelector('.cf-grid').after(meta);
+{const n=document.createElement('p');n.className='cr-pubnote';n.style.cssText='margin:8px 0 0;font-size:12.5px;color:var(--muted)';n.textContent='Your message, its status and our reply are shown publicly in the log below, with your first name only. Your email is never shown.';meta.after(n);}
 let REF=newRef(F.type.value);
 const showMeta=()=>{const k=sel.value,v=ver(k),t=F.type.value;if(!REF.includes(`-${t==='Question'?'Q':t==='New tool idea'?'I':'C'}-`))REF=newRef(t);
  meta.innerHTML=`<span>Reference number <b>given when you send</b></span>${t==='Correction'?`<span>Affected data <b>${k&&k!=='other'?esc(LBL(k))+(v?` v${v.v}`:''):'not chosen'}</b>${v?` (updated ${fmtD(v.date)})`:''}</span>`:''}<span>Date <b>${fmtD(today())}</b></span>`;
@@ -90,23 +113,23 @@ function steps(it){const order=['submitted','review','verified'],s=it.status==='
  return `<ol class="cr-steps">${order.map((o,i)=>`<li class="${i<idx?'done':i===idx?'done now':''}">${o==='verified'&&it.status==='closed'?'Closed':STS[o].split(',')[0]}<small>${dt(o)||'&nbsp;'}</small></li>`).join('')}</ol>`;}
 function card(it,local){
  if(!it&&local)it={ref:local.ref,page:local.page,submitted:local.date,status:'submitted',from:local.ver,history:[{date:local.date,status:'submitted'}]};
- return `<div class="cr-card"><h3>${esc(it.ref)} <span class="cr-st ${it.status}">${STS[it.status]||it.status}</span></h3><p class="sub">${esc(LBL(it.page)||'')}${it.item?' · '+esc(it.item):''}</p>${steps(it)}
+ return `<div class="cr-card"><h3>${esc(it.ref)} <span class="cr-st ${it.status}">${esc(stl(it))}</span></h3><p class="sub">${esc(LBL(it.page)||'')}${it.item?' · '+esc(it.item):''}</p>${steps(it)}
  <dl class="cr-kv"><dt>Submitted</dt><dd>${fmtD(it.submitted)}</dd>
  <dt>Data version</dt><dd>${it.from?'v'+esc(it.from):'—'}${it.to?` → <b>v${esc(it.to)}</b>`:''}</dd>
  <dt>Date of correction</dt><dd>${it.corrected?fmtD(it.corrected):it.status==='closed'?'No change needed':'Not yet'}</dd>
  ${it.summary?`<dt>Outcome</dt><dd>${esc(it.summary)}</dd>`:''}
  ${(it.history||[]).length?`<dt>History</dt><dd>${it.history.map(h=>`${fmtD(h.date)}: ${STS[h.status]||h.status}${h.note?' – '+esc(h.note):''}`).join('<br>')}</dd>`:''}</dl>
- ${it.status==='submitted'?'<p class="sub" style="margin:10px 0 0">Received. It appears in the public history once the review starts.</p>':''}</div>`;}
+ ${it.message?`<p class="pl-msg" style="margin-top:10px">${esc(it.message)}</p>`:''}</div>`;}
 async function find(ref){ref=(ref||'').trim().toUpperCase();const out=box.querySelector('.cr-res');if(!ref){out.innerHTML='';return;}
  let it=LOG.items.find(x=>x.ref.toUpperCase()===ref);const loc=mine().find(x=>x.ref.toUpperCase()===ref);
- if(!it&&/^PR-[CQI]-\d{6}-[A-Z0-9]{4,6}$/.test(ref)){out.innerHTML='<div class="cr-empty">Checking…</div>';try{it=await getJ(API+'/api/corrections/'+encodeURIComponent(ref));}catch(e){}}
- out.innerHTML=it||loc?card(it,loc):`<div class="cr-empty">No correction found for <b>${esc(ref)}</b>. Check the number (format PR-C-YYMMDD-XXXXX).</div>`;
+ if(!it&&/^PR-[CQIFR]-\d{6}-[A-Z0-9]{4,6}$/.test(ref)){out.innerHTML='<div class="cr-empty">Checking…</div>';try{it=await getJ(API+'/api/corrections/'+encodeURIComponent(ref));}catch(e){}}
+ out.innerHTML=it||loc?card(it,loc):`<div class="cr-empty">Nothing found for <b>${esc(ref)}</b>. Check the number (format PR-C-YYMMDD-XXXXX).</div>`;
  try{history.replaceState(null,'',location.pathname+'?ref='+encodeURIComponent(ref)+'#track');}catch(e){}}
 function draw(){
  const my=mine().slice().reverse(),items=LOG.items.slice().sort((a,b)=>(b.submitted||'').localeCompare(a.submitted||'')),mineRefs=new Set(my.map(x=>x.ref));
  const ds=Object.entries(LOG.datasets||{}).filter(([k])=>PAGES.some(t=>t[0]===k));
  box.innerHTML=`
- <section class="cr-sec" id="track"><h2>Track a correction</h2><p>Enter the reference number you got after sending a correction.</p>
+ <section class="cr-sec" id="track"><h2>Track a message</h2><p>Enter the reference number you got after sending a correction, question, idea or feedback.</p>
   <form class="cr-find" role="search"><input id="crRef" placeholder="PR-C-261115-ABCD" aria-label="Reference number" maxlength="24" autocomplete="off"><button type="submit">Check status</button></form><div class="cr-res" aria-live="polite"></div>
   ${my.length?`<h3 style="font-size:14px;margin:16px 0 6px">Sent from this browser</h3><div class="cr-scroll"><table class="cr-t"><thead><tr><th>Reference</th><th>Page</th><th>Sent</th><th>Status</th></tr></thead><tbody>${my.map(m=>{const it=LOG.items.find(x=>x.ref===m.ref),st=it?it.status:'submitted';return `<tr><td class="ref"><a href="#track" data-ref="${esc(m.ref)}">${esc(m.ref)}</a></td><td>${esc(m.page&&m.page!=='other'?LBL(m.page):m.type)}</td><td>${fmtD(m.date)}</td><td><span class="cr-st ${st}">${STS[st]}</span></td></tr>`;}).join('')}</tbody></table></div>`:''}
  </section>
@@ -115,13 +138,26 @@ function draw(){
   <li><span class="cr-st review">Under review</span><br>Being checked against the standard, table and edition you named.</li>
   <li><span class="cr-st verified">Verified, corrected</span><br>Value fixed on the site. The page's data version goes up and the date of correction is logged.</li>
   <li><span class="cr-st closed">Closed, no change</span><br>The value was already right (for example a different edition or a rounding note). The reason is logged.</li></ul></section>
- <section class="cr-sec" id="corr-history"><h2>Correction history</h2><p>All reviewed corrections, newest first.${LOG.updated?` Log updated ${fmtD(LOG.updated)}.`:''}</p>
-  ${items.length?`<div class="cr-scroll"><table class="cr-t"><thead><tr><th>Reference</th><th>Page</th><th class="hide-s">What</th><th>Submitted</th><th>Status</th><th>Corrected on</th><th>Data version</th></tr></thead><tbody>${items.map(it=>`<tr${mineRefs.has(it.ref)?' class="mine"':''}><td class="ref"><a href="#track" data-ref="${esc(it.ref)}">${esc(it.ref)}</a></td><td>${esc(LBL(it.page))}</td><td class="hide-s">${esc(it.item||'')}</td><td>${fmtD(it.submitted)}</td><td><span class="cr-st ${it.status}">${STS[it.status]||it.status}</span></td><td>${it.corrected?fmtD(it.corrected):'—'}</td><td>${it.from?'v'+esc(it.from):''}${it.to?' → v'+esc(it.to):''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="cr-empty">No corrections logged yet. Spotted a wrong value? Use the form above.</div>'}
+ <section class="cr-sec" id="corr-history"><h2>Public log: questions, corrections and ideas</h2><p>Every message sent through this form or the Feedback panel, with its status and our reply, newest first. Emails are never shown.${LOG.updated?` Updated ${fmtD(LOG.updated)}.`:''}</p>
+  <div class="pl-bar"><div class="pl-chips" role="group" aria-label="Type">${TYF.map(([k,l])=>`<button type="button" data-plt="${k}" aria-pressed="${k===plT}">${l}</button>`).join('')}</div><input class="pl-q" id="plQ" type="search" placeholder="Search the log" aria-label="Search the log" value="${esc(plQ)}"></div>
+  <div class="pl-list" id="plList"></div><div class="pl-pg" id="plPg"></div>
  </section>
  <section class="cr-sec" id="data-versions"><h2>Data versions</h2><p>Each page's data has a version. It goes up whenever a verified correction changes a value, so you can tell which numbers you used.</p>
   <div class="cr-scroll"><table class="cr-t"><thead><tr><th>Page</th><th>Version</th><th>Last updated</th><th>Corrections</th></tr></thead><tbody>${ds.map(([k,v])=>{const n=LOG.items.filter(x=>x.page===k&&x.status==='verified').length;return `<tr><td><a href="${typeof PAGE!=='undefined'&&PAGE[k]?PAGE[k]:'#'}">${esc(LBL(k))}</a></td><td><b>v${esc(v.v)}</b></td><td>${fmtD(v.date)}</td><td>${n||'—'}</td></tr>`;}).join('')}</tbody></table></div></section>`;
+ plDraw(items,mineRefs);
  const fi=box.querySelector('.cr-find');fi.addEventListener('submit',e=>{e.preventDefault();find(box.querySelector('#crRef').value);});
  const q=new URLSearchParams(location.search).get('ref');if(q){box.querySelector('#crRef').value=q;find(q);}}
+function plDraw(items,mineRefs){const L=box.querySelector('#plList');if(!L)return;const q=plQ.toLowerCase();
+ const f=items.filter(it=>(plT==='all'||(plT==='idea'?/idea/i.test(it.type||''):it.type===plT))&&(!q||[it.ref,it.message,it.summary,LBL(it.page),it.item].join(' ').toLowerCase().includes(q)));
+ L.innerHTML=f.length?f.slice(0,plN).map(it=>`<article class="pl-it${mineRefs.has(it.ref)?' mine':''}"><div class="pl-top"><a href="#track" data-ref="${esc(it.ref)}">${esc(it.ref)}</a><span class="pl-ty">${esc(TYL[it.type]||it.type||'Message')}</span><span class="cr-st ${esc(it.status)}">${esc(stl(it))}</span>${it.page&&it.page!=='other'?`<span>${esc(LBL(it.page))}</span>`:''}<span>${fmtD(it.submitted)}${it.who?' · '+esc(it.who):''}${mineRefs.has(it.ref)?' · you':''}</span></div>
+ ${it.message?`<p class="pl-msg${it.message.length>220?' cut':''}">${esc(it.message)}</p>${it.message.length>220?'<button type="button" class="pl-more">Show more</button>':''}`:''}
+ ${it.summary?`<div class="pl-rep"><b>Reply from Pipe Ref</b>${esc(it.summary)}</div>`:''}</article>`).join(''):`<div class="cr-empty">${items.length?'Nothing matches. Try another word or type.':'No messages yet. Be the first: use the form above or the Feedback tab.'}</div>`;
+ const pg=box.querySelector('#plPg');pg.innerHTML=f.length>plN?`<button type="button" id="plMore" style="min-height:38px;padding:0 16px;border:1px solid var(--rule-strong);border-radius:var(--r);background:var(--sheet);color:var(--ink);font:inherit;cursor:pointer">Show more (${f.length-plN} left)</button>`:'';}
+box.addEventListener('click',e=>{const t=e.target.closest('[data-plt]');if(t){plT=t.dataset.plt;plN=20;box.querySelectorAll('[data-plt]').forEach(b=>b.setAttribute('aria-pressed',b===t));plRe();return;}
+ if(e.target.closest('#plMore')){plN+=20;plRe();return;}
+ const mo=e.target.closest('.pl-more');if(mo){const p=mo.previousElementSibling;p.classList.toggle('cut');mo.textContent=p.classList.contains('cut')?'Show more':'Show less';}});
+box.addEventListener('input',e=>{if(e.target.id!=='plQ')return;plQ=e.target.value;plN=20;plRe();});
+function plRe(){const items=LOG.items.slice().sort((a,b)=>(b.submitted||'').localeCompare(a.submitted||'')||(b.ref||'').localeCompare(a.ref||''));plDraw(items,new Set(mine().map(x=>x.ref)));}
 box.addEventListener('click',e=>{const a=e.target.closest('a[data-ref]');if(!a)return;e.preventDefault();box.querySelector('#crRef').value=a.dataset.ref;find(a.dataset.ref);box.querySelector('#track').scrollIntoView({behavior:'smooth',block:'start'});});
 draw();loaded.then(()=>{draw();if(location.hash){const t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView({block:'start'});}});
 })();
