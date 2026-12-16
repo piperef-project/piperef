@@ -125,6 +125,7 @@ async function find(ref){ref=(ref||'').trim().toUpperCase();const out=box.queryS
  if(!it&&/^PR-[CQIFR]-\d{6}-[A-Z0-9]{4,6}$/.test(ref)){out.innerHTML='<div class="cr-empty">Checking…</div>';try{it=await getJ(API+'/api/corrections/'+encodeURIComponent(ref));}catch(e){}}
  out.innerHTML=it||loc?card(it,loc):`<div class="cr-empty">Nothing found for <b>${esc(ref)}</b>. Check the number (format PR-C-YYMMDD-XXXXX).</div>`;
  try{history.replaceState(null,'',location.pathname+'?ref='+encodeURIComponent(ref)+'#track');}catch(e){}}
+addEventListener('fb-sent',()=>{setTimeout(()=>getJ(API+'/api/log',{cache:'no-cache'}).then(j=>{if(j&&j.items){LOG.items=j.items;draw();}}).catch(()=>draw()),800);});
 function draw(){
  const my=mine().slice().reverse(),items=LOG.items.slice().sort((a,b)=>(b.submitted||'').localeCompare(a.submitted||'')),mineRefs=new Set(my.map(x=>x.ref));
  const ds=Object.entries(LOG.datasets||{}).filter(([k])=>PAGES.some(t=>t[0]===k));
