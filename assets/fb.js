@@ -11,9 +11,11 @@ const TYPES=[
  ['Feedback','Feedback','What works well, what is confusing, anything you noticed.','Your feedback'],
  ['Change request','Change request','A value, wording or layout on a page that should change.','What should change, and why? For a value, add the standard, table and size.'],
  ['New idea','New idea','A tool, page or feature that would save you time.','What would it do, and what would you type in?']];
-const css=`.fb-tab{position:fixed;right:0;top:50%;z-index:55;transform:translateY(-50%);writing-mode:vertical-rl;rotate:180deg;background:var(--accent,#1849A9);color:#fff;border:0;border-radius:0 10px 10px 0;padding:14px 8px;font:600 13px/1 inherit;font-family:inherit;letter-spacing:.02em;cursor:pointer;box-shadow:0 6px 18px rgba(11,31,77,.25);display:flex;align-items:center;gap:8px}
+const css=`.fb-edge{position:fixed;right:0;top:50%;z-index:55;transform:translateY(-50%);display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.fb-x{width:24px;height:24px;margin-right:4px;border-radius:50%;border:1px solid var(--rule-strong,#cbd5e1);background:var(--sheet,#fff);color:var(--ink,#0F1B2D);font:600 15px/1 inherit;font-family:inherit;cursor:pointer;display:grid;place-items:center;padding:0;box-shadow:0 2px 6px rgba(11,31,77,.18)}.fb-x:hover{background:var(--paper,#f1f5f9)}
+.fb-tab{position:relative;writing-mode:vertical-rl;rotate:180deg;background:var(--accent,#1849A9);color:#fff;border:0;border-radius:0 10px 10px 0;padding:14px 8px;font:600 13px/1 inherit;font-family:inherit;letter-spacing:.02em;cursor:pointer;box-shadow:0 6px 18px rgba(11,31,77,.25);display:flex;align-items:center;gap:8px}
 .fb-tab:hover{padding-right:11px}.fb-tab svg{width:16px;height:16px;rotate:90deg;fill:none;stroke:currentColor;stroke-width:2}
-html.ask-lock .fb-tab{display:none}@media print{.fb-tab{display:none}}
+html.ask-lock .fb-edge{display:none}@media print{.fb-edge{display:none}}
 @media(max-width:600px){.fb-tab{padding:10px 6px;font-size:12px}}
 .fb-dlg{border:0;padding:0;border-radius:18px;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--sheet,#fff);color:var(--ink,#0F1B2D);box-shadow:0 30px 80px rgba(0,0,0,.35)}
 .fb-dlg::backdrop{background:rgba(11,31,77,.35)}
@@ -42,7 +44,14 @@ html.ask-lock .fb-tab{display:none}@media print{.fb-tab{display:none}}
 const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
 /* edge tab */
 const tab=document.createElement('button');tab.type='button';tab.className='fb-tab';tab.setAttribute('aria-label','Feedback and ideas');
-tab.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Feedback';document.body.appendChild(tab);
+tab.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>Feedback';
+/* edge tab with a close button; once closed it stays hidden in this browser (the side menu still has Feedback & ideas) */
+const edge=document.createElement('div');edge.className='fb-edge';
+const x=document.createElement('button');x.type='button';x.className='fb-x';x.setAttribute('aria-label','Hide the Feedback tab');x.title='Hide the Feedback tab. You can still send feedback from the menu.';x.textContent='×';
+x.onclick=()=>{edge.remove();try{localStorage.setItem('pr_fb_hide','1');}catch(e){}};
+edge.append(x,tab);
+let hidden=false;try{hidden=localStorage.getItem('pr_fb_hide')==='1';}catch(e){}
+if(!hidden)document.body.appendChild(edge);
 /* dialog */
 const dlg=document.createElement('dialog');dlg.className='fb-dlg';dlg.setAttribute('aria-labelledby','fbTitle');document.body.appendChild(dlg);
 let shot='',busy=false;
