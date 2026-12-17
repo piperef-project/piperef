@@ -1,5 +1,5 @@
 /* Pipe Ref Pro page: plans, Razorpay checkout, Pro key entry, member downloads. */
-import * as PRO from './procore.js?v=20261216b';
+import * as PRO from './procore.js?v=20261217a';
 const P = document.getElementById('p-pro');
 const API = 'https://shop.piperef.net/api/pro';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -51,7 +51,14 @@ if (!document.getElementById('pp-css')) { const st = document.createElement('sty
 
 const Y = '<span class="pp-y" aria-label="Yes">✓</span>', N = '<span class="pp-n" aria-label="No">–</span>';
 let CTX = {};
-let PLANS = [{ id: 'm', name: 'Pro · 1 month', days: 30, inr: 199 }, { id: 'y', name: 'Pro · 1 year', days: 365, inr: 1499 }], FILES = [];
+let PLANS = [{ id: 'm', name: 'Pro · 1 month', days: 30, inr: 199, usd: 3 }, { id: 'y', name: 'Pro · 1 year', days: 365, inr: 1499, usd: 19 }], FILES = [];
+/* Buyers outside India pay in US dollars with PayPal. Detected from time zone and browser language; ?pay=paypal forces it, ?pay=inr turns it off. */
+const INTL = (() => { try { const q = new URLSearchParams(location.search).get('pay'); if (q === 'paypal') return true; if (q === 'inr') return false;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '', L = navigator.languages || [navigator.language || ''];
+  return !/^Asia\/(Kolkata|Calcutta)$/.test(tz) && !L.some(l => /-IN$/i.test(l)); } catch { return false; } })();
+let PP = null;
+const ppCfg = () => PP || (PP = fetch(API + '/paypal/config').then(r => r.json()).catch(() => ({ on: false })));
+const usd = p => INTL && p.usd ? '$' + p.usd : '';
 const star = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7z"/></svg>';
 function render() {
   const s = PRO.state(), on = PRO.active();
@@ -69,7 +76,7 @@ function render() {
    <tr><td>Iso compare results</td><td>On screen</td><td class="pro">Excel report and marked-up image</td></tr>
    <tr><td>Saved projects: P&amp;IDs, isometrics and spec reused by every Smart tool</td><td>${N}</td><td class="pro">${Y} <small>stored in your browser, never uploaded</small></td></tr>
    <tr><td>P&amp;ID revision compare and line list</td><td>Overlay and list on screen</td><td class="pro">Change list and Excel</td></tr>
-   <tr><td>Price</td><td>₹0</td><td class="pro"><b>₹199</b> a month or <b>₹1,499</b> a year</td></tr></tbody></table></div></section>
+   <tr><td>Price</td><td>₹0</td><td class="pro">${INTL ? '<b>$3</b> a month or <b>$19</b> a year' : '<b>₹199</b> a month or <b>₹1,499</b> a year'}</td></tr></tbody></table></div></section>
   ${on ? `<section class="pp-me" aria-labelledby="ppMe"><h2 id="ppMe" style="margin:0">You have Pro</h2><p class="pp-msg">Active until <b>${day(s.exp)}</b>${s.email ? ` · ${esc(s.email)}` : ''}. Your key:</p><div class="pp-key">${esc(s.key)}</div>
     <p class="pp-msg">Enter this key on any other device or browser. Keep it private.</p>
     <h3 style="margin:6px 0 0;font-size:16px">Your downloads</h3>
@@ -78,9 +85,9 @@ function render() {
     <div class="pp-row"><button type="button" class="pp-btn alt" data-extend>Extend Pro</button><button type="button" class="pp-btn alt" data-out>Log out of Pro</button></div></section>` : ''}
   <section class="pp-sec" id="plans"><h2>${on ? 'Extend Pro' : 'Choose a plan'}</h2><div class="pp-plans">
    ${PLANS.map(p => `<div class="pp-plan${p.id === 'y' ? ' best' : ''}"><h2>${p.id === 'y' ? 'Yearly' : 'Monthly'}</h2>${p.id === 'y' ? '<span class="pp-save">Save 37%</span>' : ''}
-     <div class="pp-price">₹${p.inr.toLocaleString('en-IN')} <small>/ ${p.id === 'y' ? 'year' : 'month'}</small></div><p>${p.days} days of Pro${p.id === 'y' ? ', about ₹125 a month' : ''}. Pay once with UPI, card or net banking. No auto-renewal.</p>
+     <div class="pp-price">${usd(p) ? `${usd(p)} <small>/ ${p.id === 'y' ? 'year' : 'month'} · US dollars</small>` : `₹${p.inr.toLocaleString('en-IN')} <small>/ ${p.id === 'y' ? 'year' : 'month'}</small>`}</div><p>${p.days} days of Pro${usd(p) ? '. Pay once with PayPal or a card through PayPal' : `${p.id === 'y' ? ', about ₹125 a month' : ''}. Pay once with UPI, card or net banking`}. No auto-renewal.</p>
      <button type="button" class="pp-btn" data-buy="${p.id}">${on ? 'Add' : 'Get'} ${p.id === 'y' ? '1 year' : '1 month'}</button></div>`).join('')}</div>
-   <p class="pp-msg" style="margin-top:10px">Payments by Razorpay. Prices in Indian rupees; international cards are converted by your bank.${on ? ' Extending adds the days to the time you have left.' : ''}</p></section>
+   <p class="pp-msg" style="margin-top:10px">${INTL ? `Paying from outside India: payments by PayPal in US dollars. You can pay with a PayPal account or a card. <a href="?pay=inr#plans">Pay in Indian rupees instead</a>.` : `Payments by Razorpay in Indian rupees. <a href="?pay=paypal#plans">Paying from outside India? Pay with PayPal</a>.`}${on ? ' Extending adds the days to the time you have left.' : ''}</p></section>
   <section class="pp-sec"><h2>What you get</h2><div class="pp-grid">
    <div class="pp-card"><b>Excel calculator pack</b><span>Every Pipe Ref calculator as an Excel workbook with live formulas, 11 workbooks: wall thickness and hydrotest, line sizing and NPSH, support spans, bolt torque and insulation, expansion loops, branch reinforcement, flange joints, cut length and shoe spools, MTO, pipe rack and elbow nozzles.</span></div>
    <div class="pp-card"><img src="assets/img/pro-symbols.webp" alt="Preview of the Pipe Ref P&amp;ID symbol library" width="1000" height="1000" loading="lazy" style="width:100%;height:150px;object-fit:cover;object-position:top;border:1px solid var(--line,#e3e6ea);border-radius:8px;margin-bottom:10px"><b>CAD symbol library</b><span>56 P&amp;ID and isometric symbols as blocks in a DXF file: valves, line items, instrument bubbles with tag attributes, equipment and iso markers. Opens in AutoCAD, BricsCAD and most CAD programs; save it as DWG.</span></div>
@@ -102,8 +109,38 @@ function render() {
 }
 async function load() { try { const r = await fetch(API + '/plans'); if (r.ok) { const j = await r.json(); if (j.plans?.length) PLANS = j.plans; FILES = j.files || []; } } catch {} render(); if (location.hash === '#key') P.querySelector('#key')?.scrollIntoView(); }
 function loadRzp() { return new Promise((res, rej) => { if (window.Razorpay) return res(); const s = document.createElement('script'); s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = res; s.onerror = () => rej(new Error('Razorpay could not load. Check your connection and try again.')); document.head.appendChild(s); }); }
+function buyPayPal(p) {
+  const s = PRO.state(), d = document.createElement('dialog'); d.className = 'pp-dlg';
+  d.innerHTML = `<form class="pd pp-f" method="dialog"><h2 style="margin:0">${esc(p.name)} · $${p.usd}</h2>
+   <label>Your name<input name="n" required maxlength="80" autocomplete="name"></label><label>Email (your Pro key is sent here)<input name="e" type="email" required autocomplete="email" value="${esc(s?.email || '')}"></label>
+   <div id="ppPal" style="min-height:48px;margin-top:6px"></div><p class="pp-msg" role="status">Loading PayPal…</p>
+   <div class="pp-row"><button class="pp-btn alt" type="button" data-c>Cancel</button></div>
+   <p class="pp-msg" style="color:var(--muted)">By paying you agree to the <a href="terms.html">terms</a>. ${s?.key ? 'Use the same email as before to extend your key.' : ''}</p></form>`;
+  P.appendChild(d); d.showModal(); d.querySelector('[data-c]').onclick = () => d.close(); d.addEventListener('close', () => d.remove());
+  const f = d.querySelector('form'), m = d.querySelector('.pp-msg[role=status]'), say = (t, err) => { m.className = 'pp-msg' + (err ? ' err' : ''); m.textContent = t; };
+  f.onsubmit = e => e.preventDefault();
+  ppCfg().then(c => {
+    if (!c.on) throw new Error('PayPal is not available yet. Write to contact.piperef@gmail.com and we will send you a payment link.');
+    return window.paypal ? null : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(c.clientId)}&currency=USD&intent=capture&components=buttons`; sc.onload = res; sc.onerror = () => rej(new Error('PayPal could not load. Check your connection or ad blocker and try again.')); document.head.appendChild(sc); });
+  }).then(() => {
+    say('');
+    return window.paypal.Buttons({ style: { layout: 'vertical', label: 'pay', height: 44 },
+      onClick: (data, actions) => { if (!f.reportValidity()) return actions.reject(); say(''); return actions.resolve(); },
+      createOrder: async () => { const fd = new FormData(f), r = await fetch(API + '/paypal/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan: p.id, name: fd.get('n'), email: fd.get('e') }) }), j = await r.json();
+        if (!r.ok) { say(j.message || 'Payment could not be started.', 1); throw new Error(j.message); } return j.id; },
+      onApprove: async (data, actions) => { say('Confirming your payment…');
+        const r = await fetch(API + '/paypal/capture', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: data.orderID, sid: PRO.state()?.sid }) }), j = await r.json();
+        if (!r.ok) { if (j.retry) return actions.restart(); say((j.message || 'Payment could not be confirmed.') + ' PayPal order: ' + data.orderID, 1); return; }
+        PRO.setKey({ key: j.key, sid: j.sid, exp: j.exp, plan: j.plan, email: j.email }); document.dispatchEvent(new Event('pro-change')); d.close();
+        if (dlg?.open) { const ctx = { ...CTX }; openSheet(ctx); } else render();
+        (dlg?.open ? dlg : window).scrollTo({ top: 0, behavior: 'smooth' });
+        const n = P.querySelector('.pp-me .pp-msg'); if (n) n.insertAdjacentHTML('beforebegin', `<p class="pp-msg ok"><b>Payment received. Thank you!</b> ${j.mailed ? 'Your key has also been emailed to you.' : 'Copy your key and keep it safe.'}</p>`); },
+      onError: () => say('PayPal had a problem. Please try again, or write to contact.piperef@gmail.com.', 1) }).render(d.querySelector('#ppPal'));
+  }).catch(err => say(err.message, 1));
+}
 function buy(plan) {
-  const p = PLANS.find(x => x.id === plan), s = PRO.state(); const d = document.createElement('dialog'); d.className = 'pp-dlg';
+  const p = PLANS.find(x => x.id === plan), s = PRO.state();
+  if (INTL && p.usd) return buyPayPal(p); const d = document.createElement('dialog'); d.className = 'pp-dlg';
   d.innerHTML = `<form class="pd pp-f" method="dialog"><h2 style="margin:0">${esc(p.name)} · ₹${p.inr.toLocaleString('en-IN')}</h2>
    <label>Your name<input name="n" required maxlength="80" autocomplete="name"></label><label>Email (your Pro key is sent here)<input name="e" type="email" required autocomplete="email" value=""></label>
    <div class="pp-row"><button class="pp-btn" type="submit">Pay ₹${p.inr.toLocaleString('en-IN')}</button><button class="pp-btn alt" type="button" data-c>Cancel</button></div><p class="pp-msg" role="status"></p>
