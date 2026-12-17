@@ -3,7 +3,7 @@
    First 3 rules of each group are free; the rest need Pipe Ref Pro (procore.js). Values are typical: they change by project and code edition. */
 (function(){
 const P=document.getElementById('p-lsr');if(!P)return;
-const V='20261217c';
+const V='20261217d';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let PRO=null;import('./procore.js?v='+V).then(m=>{PRO=m;render();}).catch(()=>{});
 document.addEventListener('pro-change',()=>render());
