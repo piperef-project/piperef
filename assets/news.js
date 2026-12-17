@@ -1,7 +1,6 @@
 /* What's new: a small card shown once per release, bottom right. Newest first; bump nothing else, the first id is the release. */
 (function(){
 const NEWS=[
-{id:'2026-12-17pp3d',date:'17 Dec 2026',tag:'New page',title:'Pump piping in 3D',text:'Duty and standby pumps piped from a drum to the rack: strainers, eccentric reducers, check valves, supports and an API 682 Plan 53A seal pot. Tap any part, and see 12 layout rules in the model.',href:'pump-piping-3d.html'},
 {id:'2026-12-15lsr',date:'15 Dec 2026',tag:'New page',title:'Layout & safety rules',text:'42 rules for spacing, pipe racks, supports, access, safety, HSE, tanks and thumb rules. Each one shows what you gain by following it and what can go wrong if you don\'t.',href:'layout-safety-rules.html'},
 {id:'2026-12-10fm',date:'10 Dec 2026',tag:'New page',title:'Flow meters',text:'Orifice, Venturi, nozzle, V-cone, wedge, averaging pitot, mag, vortex, Coriolis, turbine and ultrasonic meters with layout dimensions on front and side drawings, Class 150 to 600, plus straight runs.',href:'flow-meters.html'},
 {id:'2026-12-10vd',date:'10 Dec 2026',tag:'Pro',title:'Vendor drawing checker',text:'Drop a vendor GA, valve or skid drawing and Pipe Ref flags errors inside it: nozzle table against the views, ratings against design conditions, test pressure, weights and TBA values. Cloud them and download the PDF with comments.',href:'vendor-drawing-checker.html'},
