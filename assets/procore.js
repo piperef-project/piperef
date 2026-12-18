@@ -1,6 +1,6 @@
 /* Pipe Ref Pro on the client: Pro key state, the "Pro feature" prompt, and saved workspaces (IndexedDB, this browser only).
    The key is checked against shop.piperef.net at most every 2 days; files in a workspace never leave the device. */
-import { zip, unzip, save } from './xlsxw.js?v=20261217d';
+import { zip, unzip, save } from './xlsxw.js?v=20261218a';
 const API = 'https://shop.piperef.net/api/pro', LS = 'piperef-pro';
 const read = () => { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch { return null; } };
 const write = v => { try { v ? localStorage.setItem(LS, JSON.stringify(v)) : localStorage.removeItem(LS); } catch {} };
@@ -61,10 +61,10 @@ function css() {
 }
 export const tag = () => (css(), '<span class="pro-tag">PRO</span>');
 const PRO_URL = (location.pathname.includes('/assets/') ? '../' : '') + 'pro.html';
-export function gate(what) {
+export function gate(what, lead) {
   if (active()) return true; css();
   const d = document.createElement('dialog'); d.className = 'pro-dlg';
-  d.innerHTML = `<div class="pd"><h2>${what} is a Pro feature</h2><p>The tool stays free to use on screen. Pipe Ref Pro adds:</p>
+  d.innerHTML = `<div class="pd"><h2>${what} is a Pro feature</h2><p>${lead || 'The tool stays free to use on screen. Pipe Ref Pro adds:'}</p>
    <ul><li>Saved projects: a job's P&amp;IDs, isometrics and spec in one place, reused by every Smart tool</li><li>Iso checker: check an iso against its P&amp;ID, spec, stress iso and last revision on one screen</li><li>Excel downloads and change lists from the Smart tools</li><li>Every calculator as an Excel workbook with live formulas</li><li>CAD symbol library for P&amp;IDs and isometrics</li></ul>
    <p><b>${(()=>{try{return !/^Asia\/(Kolkata|Calcutta)$/.test(Intl.DateTimeFormat().resolvedOptions().timeZone||'')&&!(navigator.languages||[]).some(l=>/-IN$/i.test(l))}catch{return false}})() ? '$3 a month or $19 a year (PayPal).' : '₹199 a month or ₹1,499 a year.'}</b> No auto-renewal.</p>
    <div class="pr"><a class="pb" href="${PRO_URL}" target="_top">See what Pro adds</a><button type="button" data-k>I have a Pro key</button><button type="button" data-x>Not now</button></div></div>`;
