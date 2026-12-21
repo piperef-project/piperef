@@ -1,5 +1,5 @@
 /* Shared PDF page viewer and markup toolbar for the Smart tools (iso checker, vendor drawing checker). */
-import {COLORS} from './mk.js?v=20261218a';
+import {COLORS} from './mk.js?v=20261221a';
 const CSS = `SCOPE .ik-v{position:relative;height:min(64vh,720px);background:#E9ECEF;overflow:hidden;touch-action:none;cursor:grab}:root[data-theme=dark] SCOPE .ik-v{background:#1b2230}
 SCOPE .ik-v.drag{cursor:grabbing}SCOPE .ik-v canvas{position:absolute;left:0;top:0;transform-origin:0 0}
 SCOPE .ik-vt{position:absolute;right:8px;top:8px;display:grid;gap:6px;z-index:2}
@@ -40,6 +40,7 @@ export class View {
     this.el.querySelector('.ik-vt').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !this.page) return; const w = this.el.clientWidth, h = this.el.clientHeight;
       if (b.dataset.z === 'fit') this.fit(); else this.zoomAt(b.dataset.z === 'in' ? 1.5 : 1 / 1.5, w / 2, h / 2); });
     new ResizeObserver(() => this.page && this.soon()).observe(this.el); }
+  setOverlay(o) { this.ovl = o || null; if (this.page) this.soon(true); }
   msg(t) { this.msgEl.innerHTML = t || ''; this.msgEl.hidden = !t; if (t) { this.page = null; this.cv.width = 0; this.onT && this.onT(); } }
   async show(doc, n, marks) { const tok = ++this.tok; this.msg(''); const pg = await doc.getPage(n); if (tok !== this.tok) return; this.page = pg; const vp = pg.getViewport({scale: 1}); this.W = vp.width; this.H = vp.height; this.marks = marks || []; this.fit(this.marks.length ? this.marks : null); }
   fit(focus) { const w = this.el.clientWidth || 600, h = this.el.clientHeight || 500, fz = Math.min(w / this.W, h / this.H) * .96;
@@ -56,6 +57,13 @@ export class View {
       const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
       x.fillStyle = '#fff'; x.fillRect(Math.max(0, tx * dpr), Math.max(0, ty * dpr), Math.min(W, (tx + this.W * z) * dpr) - Math.max(0, tx * dpr), Math.min(H, (ty + this.H * z) * dpr) - Math.max(0, ty * dpr));
       await this.page.render({canvasContext: x, viewport: this.page.getViewport({scale: z * dpr, offsetX: tx * dpr, offsetY: ty * dpr})}).promise;
+      if (this.ovl && this.ovl.page) { /* a second drawing laid over this one, scaled to the same sheet: blue = this drawing, red = the other, black = both */
+        const o = this.ovl, ov = o.page.getViewport({scale: 1}), k = Math.min(this.W / ov.width, this.H / ov.height), px = tx * dpr, py = ty * dpr, pw = this.W * z * dpr, ph = this.H * z * dpr;
+        const c2 = document.createElement('canvas'); c2.width = W; c2.height = H; const y2 = c2.getContext('2d'); y2.fillStyle = '#fff'; y2.fillRect(0, 0, W, H);
+        await o.page.render({canvasContext: y2, viewport: o.page.getViewport({scale: z * dpr * k, offsetX: px, offsetY: py})}).promise;
+        x.save(); x.beginPath(); x.rect(px, py, pw, ph); x.clip();
+        if (o.color) { y2.globalCompositeOperation = 'lighter'; y2.fillStyle = 'rgb(255,0,0)'; y2.fillRect(0, 0, W, H); x.globalCompositeOperation = 'lighter'; x.fillStyle = 'rgb(0,70,255)'; x.fillRect(px, py, pw, ph); }
+        x.globalCompositeOperation = 'multiply'; x.globalAlpha = o.alpha ?? .6; x.drawImage(c2, 0, 0); x.restore(); }
       if (this.marks.length) { x.setTransform(z * dpr, 0, 0, z * dpr, tx * dpr, ty * dpr); const pad = 4 / z; x.lineWidth = 2.2 / z; x.strokeStyle = '#E11D48'; x.fillStyle = 'rgba(250,204,21,.28)';
         for (const m of this.marks) { x.fillRect(m[0] - pad, m[1] - pad, m[2] - m[0] + 2 * pad, m[3] - m[1] + 2 * pad); x.strokeRect(m[0] - pad, m[1] - pad, m[2] - m[0] + 2 * pad, m[3] - m[1] + 2 * pad); } }
       this.cv.width = W; this.cv.height = H; this.cv.style.width = w + 'px'; this.cv.style.height = h + 'px'; this.cv.getContext('2d').drawImage(c, 0, 0); this.cv.style.transform = ''; this.last = {z, tx, ty};

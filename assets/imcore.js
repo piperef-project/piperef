@@ -1,5 +1,5 @@
 /* Iso MTO core: read isometric material lists from PDF text (pdf.js) and PCF components. Shared by the Iso MTO extractor and iso compare. */
-const V = '20261218a';
+const V = '20261221a';
 let pdfjs = null;
 const BASE = new URL('./', import.meta.url).href;
 async function lib() { if (pdfjs) return pdfjs; pdfjs = await import(BASE + `pdfjs/pdf.min.mjs?v=${V}`); pdfjs.GlobalWorkerOptions.workerSrc = new URL(`./pdfjs/pdf.worker.min.mjs?v=${V}`, import.meta.url).href; return pdfjs; }
@@ -77,7 +77,7 @@ const sizeFrom = (s, desc) => { let t = String(s || '').replace(/["”″]|\bIN\
   const m = String(desc || '').match(/(\d+(?:[-\s]\d\/\d)?|\d\/\d)\s*(?:"|”|″|IN\b|NB\b)(?:\s*[xX×]\s*(\d+(?:[-\s]\d\/\d)?|\d\/\d)\s*(?:"|”|″|IN\b|NB\b)?)?/i); return m ? (m[1].replace(' ', '-') + (m[2] ? ' x ' + m[2].replace(' ', '-') : '')) : ''; };
 const LINE_RX = [/(?:PIPELINE\s*REF(?:ERENCE)?|LINE\s*(?:NO|NUMBER|REF)\.?)\s*[:\-]?\s*([A-Z0-9"][A-Z0-9"\-\/\.]{5,})/i, /\b\d{1,2}(?:-\d\/\d)?"?-[A-Z]{1,5}-\d{3,6}(?:-[A-Z0-9]{1,8}){1,3}\b/, /\b[A-Z0-9]{2,6}-\d{1,2}"?-[A-Z]{1,5}-\d{3,6}(?:-[A-Z0-9]{1,8})*\b/];
 async function parsePDF(buf, file, useLib) {
-  const L = useLib || await lib(); const doc = await L.getDocument({data: buf}).promise, rows = []; let line = '', textAll = '', tables = 0;
+  const L = useLib || await lib(); const doc = await L.getDocument({data: buf}).promise, rows = [], tbl = []; let line = '', textAll = '', tables = 0;
   for (let n = 1; n <= doc.numPages; n++) {
     const pg = await doc.getPage(n), tc = await pg.getTextContent();
     const items = tc.items.filter(i => i.str && i.str.trim()).map(i => { const h = Math.hypot(i.transform[2], i.transform[3]) || 8; return {s: i.str, x: i.transform[4], y: i.transform[5], h, x2: i.transform[4] + (i.width || i.str.length * h * 0.5)}; });
@@ -90,10 +90,10 @@ async function parsePDF(buf, file, useLib) {
       const left = cols[0].x - hl.h * 3, right = cols[cols.length - 1].x2 + hl.h * 8;
       const bound = cols.map((c, i) => i < cols.length - 1 ? (c.x2 + cols[i + 1].x) / 2 : Infinity);
       const colOf = p => { const cx = (p.x + p.x2) / 2; for (let i = 0; i < cols.length; i++) if (cx < bound[i]) return cols[i].k; return cols[cols.length - 1].k; };
-      let sf = '', cat = '', last = null, prevY = hl.y, gapMax = hl.h * 5; const stopAt = heads[hn + 1] ? heads[hn + 1].i : lines.length;
+      let sf = '', cat = '', last = null, prevY = hl.y, gapMax = hl.h * 5, lowY = hl.y; const stopAt = heads[hn + 1] ? heads[hn + 1].i : lines.length;
       for (let j = hi + 1; j < stopAt; j++) {
         const ln = lines[j], ph = ln.ph.filter(p => p.x2 >= left && p.x <= right); if (!ph.length) continue;
-        if (prevY - ln.y > gapMax && last) break; prevY = ln.y;
+        if (prevY - ln.y > gapMax && last) break; prevY = ln.y; lowY = Math.min(lowY, ln.y);
         const t = ph.map(p => p.s).join(' ').trim().toUpperCase();
         if (/CUT\s*PIPE|CUT\s*LENGTH|PIECE\s*NO|WELD\s*(NO|LIST|SUMMARY)|REVISION|DRAWN\s*BY|CHECKED/.test(t)) break;
         if (/(FABRICATION|SHOP)\s*MAT/.test(t) || t === 'FABRICATION' || t === 'SHOP MATERIALS') { sf = 'Shop'; last = null; continue; }
@@ -103,10 +103,12 @@ async function parsePDF(buf, file, useLib) {
         const q = cell.qty ? parseQty(cell.qty, /PIPE/.test(cat) || /^\s*PIPE\b/i.test(cell.desc || '')) : null;
         if (q && (cell.desc || cell.code)) {
           const desc = (cell.desc || cell.code || '').replace(/\s+/g, ' ').trim();
-          last = {file, line: '', sf: sf || '', sfSrc: sf ? 'file' : 'assumed', cat: '', desc, size: sizeFrom(cell.size, desc), code: (cell.code || '').trim(), qty: q.q, unit: q.u, sec: cat};
+          last = {file, line: '', sf: sf || '', sfSrc: sf ? 'file' : 'assumed', cat: '', desc, size: sizeFrom(cell.size, desc), code: (cell.code || '').trim(), qty: q.q, unit: q.u, sec: cat,
+            pt: (cell.pt || '').trim(), pg: n, rb: [Math.min(...ph.map(p => p.x)), ln.y - ln.h * .3, Math.max(...ph.map(p => p.x2)), ln.y + ln.h]};
           rows.push(last);
         } else if (last && cell.desc && !cell.qty && !cell.pt) { last.desc = (last.desc + ' ' + cell.desc).replace(/\s+/g, ' '); if (!last.size) last.size = sizeFrom('', last.desc); }
       }
+      tbl.push({pg: n, rb: [left, lowY - hl.h * .6, right, hl.y + hl.h * 1.4]}); /* where the table sits, in PDF units */
     });
   }
   for (const rx of LINE_RX) { const m = textAll.match(rx); if (m) { line = (m[1] || m[0]).trim(); break; } }
@@ -115,7 +117,7 @@ async function parsePDF(buf, file, useLib) {
     if (r.cat === 'Pipe' && r.unit !== 'm') { r.unit = 'm'; if (r.qty > 60) r.qty /= 1000; }
     if (!r.sf) r.sf = fieldByCat(r.cat) ? 'Field' : 'Shop'; delete r.sec; });
   const note = !textAll.trim() ? 'No text in this PDF: it looks like a scan, so the material list cannot be read.' : !tables ? 'No material list found (looked for a table with DESCRIPTION and QTY columns).' : !rows.length ? 'Material list found but no rows could be read.' : '';
-  return {rows, line, kind: 'PDF', text: textAll, note};
+  return {rows, line, kind: 'PDF', text: textAll, note, tables: tbl};
 }
 
 const ORDER = ['Pipe', 'Fittings', 'Flanges', 'Valves', 'Gaskets', 'Bolts', 'Inline items', 'Supports', 'Other'];
