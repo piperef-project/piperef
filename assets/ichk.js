@@ -1,13 +1,13 @@
 /* Iso checker (Pipe Ref Pro): check one isometric against the P&IDs, the piping spec (PMS), the stress isometrics and its
    previous revision, all from the active project, on one screen. Automatic first-pass checks, a checklist and an Excel report.
    Files are read in this browser only (pdf.js, Apache-2.0); nothing is uploaded. */
-import * as PRO from './procore.js?v=20261221a';
-import * as PJ from './proj.js?v=20261221a';
-import {parsePDF, parsePCF, combine} from './imcore.js?v=20261221a';
-import {lib, readPage, U, LINE1, LINE2} from './pidtext.js?v=20261221a';
-import {xlsx, save as saveFile} from './xlsxw.js?v=20261221a';
-import {Markup, snapper, exportPdf} from './mk.js?v=20261221a';
-import {View, viewCss, tbHTML, loadPic, pdfLib} from './view.js?v=20261221a';
+import * as PRO from './procore.js?v=20261221b';
+import * as PJ from './proj.js?v=20261221b';
+import {parsePDF, parsePCF, combine} from './imcore.js?v=20261221b';
+import {lib, readPage, U, LINE1, LINE2} from './pidtext.js?v=20261221b';
+import {xlsx, save as saveFile} from './xlsxw.js?v=20261221b';
+import {Markup, snapper, exportPdf} from './mk.js?v=20261221b';
+import {View, viewCss, tbHTML, loadPic, pdfLib} from './view.js?v=20261221b';
 const P = document.getElementById('p-ichk');
 const $ = s => P.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -70,6 +70,10 @@ if (!document.getElementById('ik-css')) { const st = document.createElement('sty
 #p-ichk .ik-bom{max-height:280px;overflow:auto;border:1px solid var(--rule);border-radius:10px}
 #p-ichk .ik-bom table{width:100%;border-collapse:collapse;font-size:12.5px}#p-ichk .ik-bom th,#p-ichk .ik-bom td{padding:5px 8px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
 #p-ichk .ik-bom th{position:sticky;top:0;background:var(--paper);font-weight:650}#p-ichk .ik-bom tr.bad td{background:rgba(220,38,38,.07)}
+#p-ichk .ik-ver{display:inline-block;vertical-align:middle;margin-left:8px;font-size:13px;font-weight:700;letter-spacing:0;color:var(--accent);background:var(--accent-soft,#EEF3FD);border:1px solid var(--accent);border-radius:999px;padding:2px 10px}
+#p-ichk .ik-vlog{font-size:13.5px;color:var(--ink-2);margin:0 0 6px}#p-ichk .ik-vlog summary{cursor:pointer;color:var(--muted);font-weight:600}
+#p-ichk .ik-vlog[open]{background:var(--paper);border:1px solid var(--rule);border-radius:12px;padding:10px 14px;margin:6px 0 10px;max-width:760px}
+#p-ichk .ik-vlog h4{margin:10px 0 4px;font-size:14px;color:var(--ink)}#p-ichk .ik-vlog h4 small{font-weight:500;color:var(--muted);margin-left:6px}#p-ichk .ik-vlog ul{margin:0;padding-left:20px;line-height:1.55}
 #p-ichk .ik-trust{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0 0}
 #p-ichk .ik-badge{display:inline-flex;align-items:center;gap:8px;background:#DCFCE7;color:#14532D;border:1px solid #86EFAC;border-radius:999px;padding:6px 14px;font-size:14px;font-weight:700}
 :root[data-theme=dark] #p-ichk .ik-badge{background:#12301f;color:#bbf7d0;border-color:#166534}#p-ichk .ik-badge svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2}
@@ -308,7 +312,9 @@ function status(id) { const r = S.data[id]; if (!r) return null; const v = MAN.m
 
 /* ------------------------------------------------------------ page */
 const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-function shell() { P.innerHTML = `<div class="phead"><div><h1>Iso checker</h1><p>Check an isometric against the P&amp;IDs, the piping spec, the stress isometric and its previous revision on one screen. Pipe Ref runs the first-pass checks for you; you work through the checklist and download the check report.</p></div></div>
+const VER = [['2.0', '21 Dec 2026', ['Drawing vs material list: every item number in the list must be called out on the drawing', 'Weld checks: repeated or missing weld numbers, field welds, PWHT for Cr-Mo material and the NDE note', 'Show on iso: each finding is highlighted on the drawing, with a High, Medium or Low confidence', 'Side by side, Stacked, Overlap (with colour compare) or Separate window for a second screen', 'How to use guide and a clear note that nothing is uploaded']],
+  ['1.0', '9 Dec 2026', ['First release: iso against P&IDs, piping spec, stress iso and previous revision on one screen', 'Markup tools, PDF with comments, checklist, Excel check report and status report']]];
+function shell() { P.innerHTML = `<div class="phead"><div><h1>Iso checker <span class="ik-ver">Version ${VER[0][0]}</span></h1><details class="ik-vlog"><summary>Updated ${VER[0][1]} · what changed</summary>${VER.map(([v, d, l]) => `<h4>Version ${v} <small>${d}</small></h4><ul>${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}</details><p>Check an isometric against the P&amp;IDs, the piping spec, the stress isometric and its previous revision on one screen. Pipe Ref runs the first-pass checks for you; you work through the checklist and download the check report.</p></div></div>
   <div class="ik-trust"><span class="ik-badge">${LOCK}Runs in your browser · nothing uploaded</span><details><summary>What this means</summary>
     <ul><li>Your isos, P&amp;IDs, spec and stress isos are saved in this browser's own storage on your computer, inside your project.</li><li>All reading and checking runs here, in your browser. No drawing, text or result is sent to Pipe Ref or anyone else, and no AI service sees them.</li><li>To see this for yourself: open your browser's developer tools (F12), go to the Network tab and run a check. No file is sent.</li><li>Clearing this site's data in the browser deletes the saved files, so keep your originals.</li></ul></details></div>
   <details class="ik-help" id="ikHelp"><summary>How to use the iso checker</summary><ol>
@@ -345,7 +351,7 @@ function paintTb() { const tb = $('#ikTb'); if (!tb || !S.mk) return; tb.innerHT
 async function downloadPdf() { const it = S.isos.find(i => i.rec.id === S.cur); if (!it || it.kind !== 'PDF') return; const r = rec(it.rec.id), btn = $('#ikTb .dl'); if (btn) { btn.disabled = true; btn.querySelector('span').textContent = 'Preparing…'; }
   try { const L = await pdfLib(), RES = {pass: 'OK', fail: 'FAIL', warn: 'CHECK', info: 'INFO', skip: 'NOT CHECKED'}, COL = {pass: '#15803D', fail: '#B91C1C', warn: '#B45309', info: '#1D4ED8', skip: '#64748B'};
     const issues = MAN.map((t, i) => [t, r.m[i], r.c[i]]).filter(x => x[1] === 'issue' || x[2]);
-    const sheet = {title: `Iso check: ${it.line || it.rec.name}`, meta: [`${it.rec.name}${it.rec.rev ? ' - Rev ' + it.rec.rev : ''}`, `Project: ${S.proj.name} - checked ${today()}`, `Checklist: ${MAN.filter((_, i) => r.m[i]).length} of ${MAN.length} done, ${MAN.filter((_, i) => r.m[i] === 'issue').length} issue(s)`, 'Basic automatic checks only. The engineering check and comments are the checker\'s own.'],
+    const sheet = {title: `Iso check: ${it.line || it.rec.name}`, meta: [`${it.rec.name}${it.rec.rev ? ' - Rev ' + it.rec.rev : ''}`, `Project: ${S.proj.name} - checked ${today()}`, `Checklist: ${MAN.filter((_, i) => r.m[i]).length} of ${MAN.length} done, ${MAN.filter((_, i) => r.m[i] === 'issue').length} issue(s)`, 'Basic automatic checks only. The engineering check and comments are the checker\'s own.', `Pipe Ref Iso checker version ${VER[0][0]} (${VER[0][1]})`],
       sections: [{h: 'Comments for the designer', rows: [[r.note || 'None', '']]}, {h: 'Checklist issues', rows: issues.length ? issues.map(([t, v, c]) => [`${v === 'issue' ? 'ISSUE' : v === 'ok' ? 'OK' : v === 'na' ? 'N/A' : '-'}: ${t}`, c || '', v === 'issue' ? '#B91C1C' : null]) : [['No issues marked.', '']]},
         {h: 'Automatic checks (first pass)', rows: (it.checks || []).map(c => [`${RES[c.s]}: ${plain(c.t)}${c.conf ? ` (${c.conf} confidence)` : ''}`, plain(c.d), COL[c.s]])}]};
     const bytes = await exportPdf(L, new Uint8Array(await it.rec.data.arrayBuffer()), await docOf(it.rec), r.mk || {}, sheet);
@@ -417,7 +423,7 @@ const today = () => new Date().toLocaleDateString('en-GB', {day: 'numeric', mont
 const plain = h => String(h).replace(/<\/ul>|<\/summary>|<\/details>/g, '\n').replace(/<li>/g, '\n• ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/[ \t]+/g, ' ').trim();
 function report() { const it = S.isos.find(i => i.rec.id === S.cur); if (!it) return; const r = rec(it.rec.id), RES = {pass: 'OK', fail: 'Fail', warn: 'Check', info: 'Info', skip: 'Not checked'};
   saveFile(xlsx([
-    {name: 'Check', title: `Iso check: ${it.line || it.rec.name}`, head: 0, rows: [['Isometric', it.rec.name], ['Line number', it.line || ''], ['Revision', it.rec.rev || ''], ['Previous revision', it.older && it.older[0] ? it.older[0].rec.rev || it.older[0].rec.name : ''], ['Project', S.proj.name], ['Date', today()], [], ['Comments', r.note || '']]},
+    {name: 'Check', title: `Iso check: ${it.line || it.rec.name}`, head: 0, rows: [['Isometric', it.rec.name], ['Line number', it.line || ''], ['Revision', it.rec.rev || ''], ['Previous revision', it.older && it.older[0] ? it.older[0].rec.rev || it.older[0].rec.name : ''], ['Project', S.proj.name], ['Date', today()], ['Checked with', `Pipe Ref Iso checker version ${VER[0][0]} (${VER[0][1]})`], [], ['Comments', r.note || '']]},
     {name: 'Automatic checks', title: 'Automatic first-pass checks (confirm by eye)', rows: [['Check', 'Result', 'Confidence', 'Detail'], ...(it.checks || []).map(c => [c.t.replace(/&amp;/g, '&'), RES[c.s], c.conf || '', plain(c.d)])]},
     {name: 'Checklist', title: 'Checklist', rows: [['#', 'Item', 'Result', 'Comment'], ...MAN.map((t, i) => [i + 1, t, {ok: 'OK', issue: 'Issue', na: 'N/A'}[r.m[i]] || '', r.c[i] || ''])]},
     {name: 'Material list', title: 'Material list read from the iso', rows: [['Size', 'Description', 'Item code', 'Qty', 'Unit', 'Spec check'], ...(it.specRows || it.rows || []).map(x => [x.size, x.desc, x.code || '', Math.round(x.qty * 100) / 100, x.unit, x.lost ? (x.lost.length ? 'Check: ' + x.lost.join(', ') : 'OK') : ''])]}
