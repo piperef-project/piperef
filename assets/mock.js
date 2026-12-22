@@ -2,8 +2,8 @@
    a 20-minute timer, no answers until the end, then a rating with the best answers.
    Questions already seen in this browser are not repeated until the level's set runs out.
    Written answers are rated by Pipe Ref AI; if that is not available the candidate ticks the key points they covered. */
-import {LEVELS, MCQ, TYPED} from './mockbank.js?v=20261222a';
-import * as PRO from './procore.js?v=20261222a';
+import {LEVELS, MCQ, TYPED} from './mockbank.js?v=20261222b';
+import * as PRO from './procore.js?v=20261222b';
 const P = document.getElementById('p-mock');
 const API = (() => { try { return localStorage.getItem('pr_api') || 'https://shop.piperef.net'; } catch (e) { return 'https://shop.piperef.net'; } })();
 const $ = s => P.querySelector(s);
@@ -61,6 +61,7 @@ if (!document.getElementById('mk-css')) { const st = document.createElement('sty
 #p-mock .mk-it ul{margin:4px 0 0;padding-left:20px;font-size:14px;line-height:1.5}
 #p-mock .mk-kp{display:grid;gap:6px;margin:8px 0}#p-mock .mk-kp label{display:flex;gap:8px;font-size:14px;align-items:flex-start}
 #p-mock .mk-note{font-size:13px;color:var(--muted);background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:8px 12px;margin:10px 0 0;line-height:1.5}
+#p-mock .mk-cap{margin-top:14px;max-width:760px}#p-mock .mk-cap textarea{min-height:140px;font-size:14.5px;margin-top:6px}
 #p-mock .mk-share{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 `; document.head.appendChild(st); }
 
@@ -143,6 +144,7 @@ function result() {
   const weak = tpl.filter(x => x[1] < .6 && LINK[x[0]]).slice(0, 3);
   const hist = LSG('pr_mock_hist', []); if (!S.saved) { hist.push({d: Date.now(), lv: S.lv, s: tot}); LSS('pr_mock_hist', hist.slice(-30)); S.saved = 1; }
   const prev = hist.filter(h => h.lv === S.lv).slice(-2, -1)[0];
+  S.card = {tot, band, lv: S.lv, mc: M.filter(q => q.ans === q.c).length, mn: M.length, tw: T.map(q => tScore(q)), tp: tpl.slice().sort((a, b) => b[1] - a[1]).slice(0, 5)};
   const share = `I scored ${tot}/100 (${band[0]}) in the ${LEVELS[S.lv].name} piping mock interview on Pipe Ref. Try it: https://piperef.net/piping-mock-interview.html`;
   P.querySelector('.mk-body').innerHTML = `<div class="mk-card" style="max-width:none">
     <div class="mk-res"><div class="mk-ring" style="--p:${tot};--c:${band[1]}"><b>${tot}<small>/100</small></b></div>
@@ -152,8 +154,10 @@ function result() {
     ${weak.length ? `<p class="mk-note"><b>Read next:</b> ${weak.map(([k]) => `<a href="${LINK[k][0]}">${esc(LINK[k][1])}</a>`).join(' · ')}</p>` : ''}
     ${self ? `<p class="mk-note"><b>Rate your written answers yourself.</b> ${S.gErr ? esc(S.gErr) + ' ' : 'Pipe Ref AI could not rate them just now. '}Tick the key points your answer covered below and the score updates.</p>` : ''}
     <div class="mk-share"><button type="button" class="mk-btn" data-a="again">Take another interview</button><button type="button" class="mk-btn ghost" data-a="levels">Change level</button>
-      <a class="mk-btn ghost" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent('https://piperef.net/piping-mock-interview.html')}">Share on LinkedIn</a>
-      <button type="button" class="mk-btn ghost" data-a="copy" data-t="${esc(share)}">Copy my result</button></div>
+      <button type="button" class="mk-btn ghost" data-a="li">Share score card on LinkedIn</button><button type="button" class="mk-btn ghost" data-a="card">Download score card</button></div>
+    <div class="mk-cap"><label for="mkCap"><b>Your LinkedIn caption</b> <span class="mk-hint" style="display:inline">(written for you, edit it if you like)</span></label><textarea id="mkCap" rows="6">${esc(caption())}</textarea>
+      <div class="mk-share" style="margin-top:6px"><button type="button" class="mk-btn ghost" data-a="newcap">Write another caption</button><button type="button" class="mk-btn ghost" data-a="copycap">Copy caption</button></div></div>
+    <p class="mk-note" id="mkShareNote" hidden></p>
     <h2 style="margin:24px 0 0;font-size:19px">Your answers and the best answers</h2>
     <div class="mk-rev">${S.Q.map((q0, i) => { const q = q0.k === 'm' ? M.find(x => x.id === q0.id) : T.find(x => x.id === q0.id);
       if (q.k === 'm') { const ok = q.ans === q.c; return `<div class="mk-it"><h4><span class="ic ${ok ? 'ok' : 'no'}">${ok ? '✓' : '✗'}</span><span>${i + 1}. ${esc(q.q)}</span></h4>
@@ -165,6 +169,54 @@ function result() {
         <div class="best"><b>Best answer:</b> ${esc(q.model)}</div></div>`; }).join('')}</div>
     <p class="mk-note">Ratings are a guide for practice. Typical values vary by project and client specification; always follow the code edition and specs your project uses.</p></div>`; }
 
+/* ---------- LinkedIn caption, written from the result ---------- */
+function caption() { const c = S && S.card; if (!c) return ''; const L = LEVELS[c.lv], n = S.capN || 0;
+  const best = c.tp.filter(x => x[1] >= .75).slice(0, 2).map(x => x[0]), weak = c.tp.slice().sort((a, b) => a[1] - b[1]).filter(x => x[1] < .6).slice(0, 2).map(x => x[0]);
+  const lvl = {fr: 'fresher', jr: 'junior', md: 'mid-level', sr: 'senior'}[c.lv];
+  const open = c.tot >= 80 ? [`Scored ${c.tot}/100 in a ${lvl} piping design mock interview today.`, `Interview ready: ${c.tot}/100 in the ${L.name} piping mock interview.`, `${c.tot}/100 on a timed piping design mock interview (${L.name}). Happy with that one.`]
+    : c.tot >= 60 ? [`Scored ${c.tot}/100 in a ${lvl} piping design mock interview today. Good, with a few areas to polish.`, `${c.tot}/100 on a timed ${lvl} piping mock interview. Getting there.`, `Practised a ${lvl} piping design interview today: ${c.tot}/100.`]
+    : [`Took a timed ${lvl} piping design mock interview today and scored ${c.tot}/100. Clear list of what to work on next.`, `${c.tot}/100 on my first ${lvl} piping mock interview. Every attempt shows me what to study.`, `Practising for piping design interviews: ${c.tot}/100 today, aiming higher next time.`];
+  const mid = [best.length ? `Strongest topics: ${best.join(' and ')}.` : '', weak.length ? `Working on: ${weak.join(' and ')}.` : ''].filter(Boolean).join(' ');
+  const cta = ['15 questions in 20 minutes, with a rating and the best answers at the end. Free for freshers at piperef.net', 'If you are preparing for a piping design or EPC interview, try it free at piperef.net', 'Good practice before a piping interview: 15 questions, 20 minutes, no answers until the end. piperef.net'];
+  const tags = '#piping #pipingdesign #EPC #oilandgas #interviewpreparation' + (c.lv === 'fr' ? ' #freshers #mechanicalengineering' : ' #engineering');
+  return `${open[n % open.length]}\n\n${mid ? mid + '\n\n' : ''}${cta[n % cta.length]}\n\n${tags}`; }
+
+/* ---------- score card image (only the score, no questions) ---------- */
+function cardBlob() { const c = S && S.card; if (!c) return Promise.resolve(null);
+  const W = 1200, H = 627, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'), F = 'Geist, system-ui, sans-serif';
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0B1F4D'); g.addColorStop(1, '#1849A9'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  /* Pipe Ref mark: flange ring with bolt holes and a yellow dot */
+  x.save(); x.translate(84, 82); x.strokeStyle = '#fff'; x.lineWidth = 7; x.beginPath(); x.arc(0, 0, 26, 0, 7); x.stroke();
+  x.fillStyle = '#fff'; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; x.beginPath(); x.arc(Math.cos(a) * 26, Math.sin(a) * 26, 3.2, 0, 7); x.fillStyle = '#1849A9'; x.fill(); }
+  x.fillStyle = '#FACC15'; x.beginPath(); x.arc(0, 0, 8, 0, 7); x.fill(); x.restore();
+  x.fillStyle = '#fff'; x.font = `700 34px ${F}`; x.fillText('Pipe Ref', 126, 94);
+  x.fillStyle = '#C7D7FB'; x.font = `500 24px ${F}`; x.textAlign = 'right'; x.fillText(new Date().toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}), W - 60, 92); x.textAlign = 'left';
+  x.fillStyle = '#fff'; x.font = `700 52px ${F}`; x.fillText('Piping mock interview', 60, 196);
+  x.fillStyle = '#C7D7FB'; x.font = `500 28px ${F}`; x.fillText(`${LEVELS[c.lv].name} · ${LEVELS[c.lv].yrs}`, 60, 240);
+  /* score ring */
+  const cx = 230, cy = 420, r = 118; x.lineWidth = 26; x.strokeStyle = 'rgba(255,255,255,.15)'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke();
+  x.strokeStyle = c.band[1] === '#DC2626' ? '#F87171' : c.band[1] === '#D97706' ? '#FBBF24' : c.band[1] === '#2563EB' ? '#93C5FD' : '#4ADE80'; x.lineCap = 'round';
+  x.beginPath(); x.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(.01, c.tot / 100)); x.stroke();
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `800 84px ${F}`; x.fillText(String(c.tot), cx, cy + 22); x.font = `500 26px ${F}`; x.fillStyle = '#C7D7FB'; x.fillText('out of 100', cx, cy + 62); x.textAlign = 'left';
+  x.fillStyle = x.strokeStyle; x.font = `800 40px ${F}`; x.fillText(c.band[0], 420, 330);
+  x.fillStyle = '#E2E8F0'; x.font = `500 24px ${F}`; x.fillText(`Multiple choice ${c.mc}/${c.mn} correct  ·  Written answers ${c.tw.join(', ')} / 10`, 420, 372);
+  /* strongest topics */
+  c.tp.slice(0, 4).forEach(([k, v], i) => { const y = 418 + i * 42; x.fillStyle = '#E2E8F0'; x.font = `500 22px ${F}`; x.fillText(k, 420, y + 8);
+    x.fillStyle = 'rgba(255,255,255,.15)'; x.fillRect(620, y - 6, 420, 14); x.fillStyle = v >= .8 ? '#4ADE80' : v >= .5 ? '#93C5FD' : '#FBBF24'; x.fillRect(620, y - 6, Math.max(6, 420 * v), 14);
+    x.fillStyle = '#fff'; x.font = `600 20px ${F}`; x.fillText(Math.round(v * 100) + '%', 1056, y + 7); });
+  x.fillStyle = '#FACC15'; x.font = `700 24px ${F}`; x.textAlign = 'right'; x.fillText('Try it free at piperef.net', W - 60, H - 40); x.textAlign = 'left';
+  return new Promise(res => cv.toBlob(res, 'image/png')); }
+function dl(b) { const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = `pipe-ref-mock-interview-${S.card.tot}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+async function shareLi(btn) { const c = S.card, b = await cardBlob(); if (!b) return;
+  const cap = $('#mkCap'), text = cap && cap.value.trim() ? cap.value.trim() : caption();
+  const file = new File([b], `pipe-ref-mock-interview-${c.tot}.png`, {type: 'image/png'}), note = $('#mkShareNote');
+  /* phones and some browsers: share the image straight into the LinkedIn app */
+  if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file], text}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  /* desktop: LinkedIn cannot take an image from a link, so download the card, copy the text and open a new post */
+  dl(b); try { await navigator.clipboard.writeText(text); } catch (e) {}
+  window.open('https://www.linkedin.com/feed/?shareActive=true&text=' + encodeURIComponent(text), '_blank', 'noopener');
+  if (note) { note.hidden = false; note.innerHTML = '<b>Your score card has been downloaded</b> and your caption is in the new LinkedIn post (it is also copied, so you can paste it if LinkedIn leaves the box empty). In LinkedIn, click the <b>image</b> icon and add the downloaded <i>pipe-ref-mock-interview</i> picture, then post.'; } }
+
 /* ---------- events ---------- */
 P.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !P.contains(b)) return;
   if (b.dataset.lv) { start(b.dataset.lv); return; }
@@ -175,6 +227,10 @@ P.addEventListener('click', e => { const b = e.target.closest('button'); if (!b 
   if (a === 'quit') { if (confirm('Stop this interview? Your answers will not be rated.')) intro(); return; }
   if (a === 'again') { start(S.lv); return; }
   if (a === 'levels') { intro(); return; }
+  if (a === 'card') { cardBlob().then(b => b && dl(b)); return; }
+  if (a === 'li') { shareLi(b); return; }
+  if (a === 'newcap') { S.capN = (S.capN || 0) + 1; $('#mkCap').value = caption(); return; }
+  if (a === 'copycap') { navigator.clipboard && navigator.clipboard.writeText($('#mkCap').value).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy caption', 1500); }); return; }
   if (a === 'copy') { navigator.clipboard && navigator.clipboard.writeText(b.dataset.t).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy my result', 1500); }); return; }
 });
 P.addEventListener('change', e => { const k = e.target.dataset.kp; if (k && S && S.T) { const [id, j] = k.split(':'), q = S.T.find(x => x.id === id); if (!q) return; q.kp = q.kp || q.pts.map(() => false); q.kp[+j] = e.target.checked; q.score = null; const y = scrollY; result(); scrollTo(0, y); }
