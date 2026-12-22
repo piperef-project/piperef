@@ -1,8 +1,8 @@
 /* Iso checker: the reference drawing (P&ID, spec, stress iso or previous revision) in its own window, so it can sit on a second screen.
    The iso checker page tells this window what to show over a BroadcastChannel; the files are read from this browser's project store. */
-import * as PJ from './proj.js?v=20261222b';
-import {lib} from './pidtext.js?v=20261222b';
-import {View, viewCss} from './view.js?v=20261222b';
+import * as PJ from './proj.js?v=20261222c';
+import {lib} from './pidtext.js?v=20261222c';
+import {View, viewCss} from './view.js?v=20261222c';
 viewCss('#w');
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

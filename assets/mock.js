@@ -2,8 +2,8 @@
    a 20-minute timer, no answers until the end, then a rating with the best answers.
    Questions already seen in this browser are not repeated until the level's set runs out.
    Written answers are rated by Pipe Ref AI; if that is not available the candidate ticks the key points they covered. */
-import {LEVELS, MCQ, TYPED} from './mockbank.js?v=20261222b';
-import * as PRO from './procore.js?v=20261222b';
+import {LEVELS, MCQ, TYPED} from './mockbank.js?v=20261222c';
+import * as PRO from './procore.js?v=20261222c';
 const P = document.getElementById('p-mock');
 const API = (() => { try { return localStorage.getItem('pr_api') || 'https://shop.piperef.net'; } catch (e) { return 'https://shop.piperef.net'; } })();
 const $ = s => P.querySelector(s);
@@ -61,6 +61,13 @@ if (!document.getElementById('mk-css')) { const st = document.createElement('sty
 #p-mock .mk-it ul{margin:4px 0 0;padding-left:20px;font-size:14px;line-height:1.5}
 #p-mock .mk-kp{display:grid;gap:6px;margin:8px 0}#p-mock .mk-kp label{display:flex;gap:8px;font-size:14px;align-items:flex-start}
 #p-mock .mk-note{font-size:13px;color:var(--muted);background:var(--paper);border:1px solid var(--rule);border-radius:10px;padding:8px 12px;margin:10px 0 0;line-height:1.5}
+#p-mock .mk-hist{margin:26px 0 8px;border:1px solid var(--rule);border-radius:16px;background:var(--sheet);padding:16px 18px}
+#p-mock .mk-hh{display:flex;align-items:center;gap:10px}#p-mock .mk-hh h2{margin:0;font-size:19px;flex:1}
+#p-mock .mk-best{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13.5px;color:var(--ink-2);margin-bottom:6px}#p-mock .mk-best i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+#p-mock .mk-chart{width:100%;max-width:680px;height:auto;display:block;margin:4px 0 10px}
+#p-mock .mk-tbl{overflow-x:auto}#p-mock .mk-tbl table{border-collapse:collapse;width:100%;font-size:14px}#p-mock .mk-tbl th{text-align:left!important;font-size:12.5px;color:var(--muted);font-weight:600;padding:6px 10px;border-bottom:1px solid var(--rule)}
+#p-mock .mk-tbl td{text-align:left!important;padding:7px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
+#p-mock .mk-mini{font:inherit;font-size:12.5px;font-weight:650;border:1px solid var(--accent);background:var(--sheet);color:var(--accent);border-radius:999px;padding:2px 10px;cursor:pointer}
 #p-mock .mk-cap{margin-top:14px;max-width:760px}#p-mock .mk-cap textarea{min-height:140px;font-size:14.5px;margin-top:6px}
 #p-mock .mk-share{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 `; document.head.appendChild(st); }
@@ -102,6 +109,7 @@ function intro() { clearInterval(tick); S = null;
     <li><b>New questions each time</b>Questions you have already seen are not repeated until you have been through the whole set for your level.</li></ul>
   <h2 style="margin:22px 0 4px;font-size:19px">Choose your experience level</h2>
   <div class="mk-lv">${Object.entries(LEVELS).map(([k, L]) => `<button type="button" data-lv="${k}"><span class="tg${L.free ? '' : ' pro'}">${L.free ? 'Free' : 'Pro'}</span><span class="y">${L.yrs}</span><b>${L.name}</b><span class="d">${L.blurb}</span><span class="sn">${left(k) ? `${left(k)} new interview${left(k) > 1 ? 's' : ''} left before questions repeat` : 'You have seen every question: they will now repeat'}</span></button>`).join('')}</div>
+  ${histHtml()}
   <p class="mk-note">For practice only. Real interviews differ by company and project, and typical values in the answers vary by client specification. Want to read questions with answers first? See <a href="interview-questions.html">106 piping interview questions and answers</a>.</p>`; }
 function paintQ() { const q = S.Q[S.i], n = S.Q.length, ans = S.a[S.i];
   P.querySelector('.mk-body').innerHTML = `<div class="mk-card" role="group" aria-label="Question ${S.i + 1} of ${n}">
@@ -116,6 +124,22 @@ function paintQ() { const q = S.Q[S.i], n = S.Q.length, ans = S.a[S.i];
     <div class="mk-dots" aria-label="Jump to question">${S.Q.map((x, i) => `<button type="button" data-to="${i}" class="${S.a[i] != null ? 'done' : ''} ${i === S.i ? 'cur' : ''}" aria-label="Question ${i + 1}${S.a[i] != null ? ', answered' : ''}">${i + 1}</button>`).join('')}</div>
     <div class="mk-nav"><span class="sp"></span><button type="button" class="mk-btn ghost" data-a="quit" style="border-color:var(--rule);color:var(--muted)">Stop interview</button></div></div>`;
   clock(); }
+
+/* ---------- history of attempts (this browser) ---------- */
+const BAND = s => s >= 80 ? ['Interview ready', '#16A34A'] : s >= 60 ? ['Good, polish a few areas', '#2563EB'] : s >= 40 ? ['Needs more practice', '#D97706'] : ['Start with the basics', '#DC2626'];
+const LVC = {fr: '#16A34A', jr: '#2563EB', md: '#D97706', sr: '#7C3AED'};
+function histHtml() { const H = LSG('pr_mock_hist', []).filter(h => h && LEVELS[h.lv] && h.s != null); if (!H.length) return '';
+  const fmt = d => new Date(d).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}), lvs = Object.keys(LEVELS).filter(k => H.some(h => h.lv === k));
+  /* score trend per level */
+  const W = 640, Hh = 170, px = 36, n = H.length, X = i => px + (n > 1 ? i * (W - px - 12) / (n - 1) : (W - px) / 2), Y = v => 14 + (100 - v) * (Hh - 34) / 100;
+  const lines = lvs.map(k => { const pts = H.map((h, i) => [i, h]).filter(([, h]) => h.lv === k); return `<polyline fill="none" stroke="${LVC[k]}" stroke-width="2.5" points="${pts.map(([i, h]) => X(i) + ',' + Y(h.s)).join(' ')}"/>` + pts.map(([i, h]) => `<circle cx="${X(i)}" cy="${Y(h.s)}" r="4" fill="${LVC[k]}"><title>${LEVELS[k].name}: ${h.s}/100, ${fmt(h.d)}</title></circle>`).join(''); }).join('');
+  const grid = [0, 40, 60, 80, 100].map(v => `<line x1="${px}" x2="${W - 8}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--rule)" stroke-dasharray="${v ? '3 4' : ''}"/><text x="${px - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>`).join('');
+  const best = lvs.map(k => { const a = H.filter(h => h.lv === k); return `<span><i style="background:${LVC[k]}"></i>${LEVELS[k].name}: best <b>${Math.max(...a.map(h => h.s))}</b>, last ${a[a.length - 1].s}, ${a.length} attempt${a.length > 1 ? 's' : ''}</span>`; }).join('');
+  return `<section class="mk-hist" aria-label="Your attempts"><div class="mk-hh"><h2>Your attempts</h2><button type="button" class="mk-btn ghost" data-a="clearhist" style="border-color:var(--rule);color:var(--muted);padding:5px 12px;font-size:13px">Clear history</button></div>
+    <p class="mk-hint" style="margin:0 0 8px">Saved in this browser only.</p><div class="mk-best">${best}</div>
+    ${n > 1 ? `<svg viewBox="0 0 ${W} ${Hh}" class="mk-chart" role="img" aria-label="Scores over time">${grid}${lines}</svg>` : ''}
+    <div class="mk-tbl"><table><thead><tr><th>Date</th><th>Level</th><th>Score</th><th>Rating</th><th>Time</th><th></th></tr></thead><tbody>
+    ${H.map((h, i) => [h, i]).reverse().map(([h, i]) => { const b = BAND(h.s); return `<tr><td>${fmt(h.d)}</td><td>${esc(LEVELS[h.lv].name)}</td><td><b>${h.s}</b>/100</td><td><span style="color:${b[1]};font-weight:700">${b[0]}</span></td><td>${h.t ? Math.floor(h.t / 60) + ' min' : '–'}</td><td>${h.tp ? `<button type="button" class="mk-mini" data-hc="${i}">Score card</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div></section>`; }
 
 /* ---------- rating ---------- */
 async function grade(items) {
@@ -142,9 +166,9 @@ function result() {
   for (const q of T) { const t = tp.get(q.tp) || [0, 0]; t[0] += tScore(q) / 10; t[1]++; tp.set(q.tp, t); }
   const tpl = [...tp].map(([k, [a, b]]) => [k, a / b]).sort((a, b) => a[1] - b[1]);
   const weak = tpl.filter(x => x[1] < .6 && LINK[x[0]]).slice(0, 3);
-  const hist = LSG('pr_mock_hist', []); if (!S.saved) { hist.push({d: Date.now(), lv: S.lv, s: tot}); LSS('pr_mock_hist', hist.slice(-30)); S.saved = 1; }
+  S.card = {d: S.card ? S.card.d : Date.now(), tot, band, lv: S.lv, mc: M.filter(q => q.ans === q.c).length, mn: M.length, tw: T.map(q => tScore(q)), tp: tpl.slice().sort((a, b) => b[1] - a[1]).slice(0, 5), t: S.used};
+  const hist = LSG('pr_mock_hist', []); if (!S.saved) { hist.push({...S.card, s: tot}); S.saved = 1; } else { const h = hist.find(x => x.d === S.card.d); if (h) Object.assign(h, S.card, {s: tot}); } LSS('pr_mock_hist', hist.slice(-50));
   const prev = hist.filter(h => h.lv === S.lv).slice(-2, -1)[0];
-  S.card = {tot, band, lv: S.lv, mc: M.filter(q => q.ans === q.c).length, mn: M.length, tw: T.map(q => tScore(q)), tp: tpl.slice().sort((a, b) => b[1] - a[1]).slice(0, 5)};
   const share = `I scored ${tot}/100 (${band[0]}) in the ${LEVELS[S.lv].name} piping mock interview on Pipe Ref. Try it: https://piperef.net/piping-mock-interview.html`;
   P.querySelector('.mk-body').innerHTML = `<div class="mk-card" style="max-width:none">
     <div class="mk-res"><div class="mk-ring" style="--p:${tot};--c:${band[1]}"><b>${tot}<small>/100</small></b></div>
@@ -182,7 +206,7 @@ function caption() { const c = S && S.card; if (!c) return ''; const L = LEVELS[
   return `${open[n % open.length]}\n\n${mid ? mid + '\n\n' : ''}${cta[n % cta.length]}\n\n${tags}`; }
 
 /* ---------- score card image (only the score, no questions) ---------- */
-function cardBlob() { const c = S && S.card; if (!c) return Promise.resolve(null);
+function cardBlob(c = S && S.card) { if (!c) return Promise.resolve(null);
   const W = 1200, H = 627, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'), F = 'Geist, system-ui, sans-serif';
   const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0B1F4D'); g.addColorStop(1, '#1849A9'); x.fillStyle = g; x.fillRect(0, 0, W, H);
   /* Pipe Ref mark: flange ring with bolt holes and a yellow dot */
@@ -190,7 +214,7 @@ function cardBlob() { const c = S && S.card; if (!c) return Promise.resolve(null
   x.fillStyle = '#fff'; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; x.beginPath(); x.arc(Math.cos(a) * 26, Math.sin(a) * 26, 3.2, 0, 7); x.fillStyle = '#1849A9'; x.fill(); }
   x.fillStyle = '#FACC15'; x.beginPath(); x.arc(0, 0, 8, 0, 7); x.fill(); x.restore();
   x.fillStyle = '#fff'; x.font = `700 34px ${F}`; x.fillText('Pipe Ref', 126, 94);
-  x.fillStyle = '#C7D7FB'; x.font = `500 24px ${F}`; x.textAlign = 'right'; x.fillText(new Date().toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}), W - 60, 92); x.textAlign = 'left';
+  x.fillStyle = '#C7D7FB'; x.font = `500 24px ${F}`; x.textAlign = 'right'; x.fillText(new Date(c.d || Date.now()).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}), W - 60, 92); x.textAlign = 'left';
   x.fillStyle = '#fff'; x.font = `700 52px ${F}`; x.fillText('Piping mock interview', 60, 196);
   x.fillStyle = '#C7D7FB'; x.font = `500 28px ${F}`; x.fillText(`${LEVELS[c.lv].name} · ${LEVELS[c.lv].yrs}`, 60, 240);
   /* score ring */
@@ -206,7 +230,7 @@ function cardBlob() { const c = S && S.card; if (!c) return Promise.resolve(null
     x.fillStyle = '#fff'; x.font = `600 20px ${F}`; x.fillText(Math.round(v * 100) + '%', 1056, y + 7); });
   x.fillStyle = '#FACC15'; x.font = `700 24px ${F}`; x.textAlign = 'right'; x.fillText('Try it free at piperef.net', W - 60, H - 40); x.textAlign = 'left';
   return new Promise(res => cv.toBlob(res, 'image/png')); }
-function dl(b) { const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = `pipe-ref-mock-interview-${S.card.tot}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+function dl(b, tot = S.card.tot) { const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = `pipe-ref-mock-interview-${tot}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
 async function shareLi(btn) { const c = S.card, b = await cardBlob(); if (!b) return;
   const cap = $('#mkCap'), text = cap && cap.value.trim() ? cap.value.trim() : caption();
   const file = new File([b], `pipe-ref-mock-interview-${c.tot}.png`, {type: 'image/png'}), note = $('#mkShareNote');
@@ -228,6 +252,8 @@ P.addEventListener('click', e => { const b = e.target.closest('button'); if (!b 
   if (a === 'again') { start(S.lv); return; }
   if (a === 'levels') { intro(); return; }
   if (a === 'card') { cardBlob().then(b => b && dl(b)); return; }
+  if (b.dataset.hc) { const h = LSG('pr_mock_hist', [])[+b.dataset.hc]; if (h && h.tp) { const c = {...h, tot: h.s, band: h.band || BAND(h.s)}; cardBlob(c).then(x => x && dl(x, c.tot)); } return; }
+  if (a === 'clearhist') { if (confirm('Delete your mock interview history in this browser? This cannot be undone.')) { try { localStorage.removeItem('pr_mock_hist'); } catch (e) {} intro(); } return; }
   if (a === 'li') { shareLi(b); return; }
   if (a === 'newcap') { S.capN = (S.capN || 0) + 1; $('#mkCap').value = caption(); return; }
   if (a === 'copycap') { navigator.clipboard && navigator.clipboard.writeText($('#mkCap').value).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy caption', 1500); }); return; }
