@@ -1,6 +1,7 @@
 /* What's new: a small card shown once per release, bottom right. Newest first; bump nothing else, the first id is the release. */
 (function(){
 const NEWS=[
+{id:'2026-12-25cvs3d',date:'25 Dec 2026',tag:'New page',title:'Control valve stations in 3D',text:'Five typical control valve station layouts in 3D: bypass beside, U-type with risers, bypass above, no bypass and two valves in parallel. See block valves, drains, reducers, flanges, supports and the space to operate and remove the valve.',href:'control-valve-station-3d.html'},
 {id:'2026-12-22mock',date:'22 Dec 2026',tag:'New page',title:'Piping mock interview',text:'Practise a piping interview for your level: fresher (free), junior, mid-level or senior. 15 questions in 20 minutes, no answers until the end, then your rating, weak topics and the best answer to every question. New questions each time.',href:'piping-mock-interview.html'},
 {id:'2026-12-18sph3d',date:'18 Dec 2026',tag:'New page',title:'Spherical tank (LPG sphere) in 3D',text:'A typical LPG sphere in 3D: legs with bracing and fireproofing, spiral stair, top platform with safety valves and tail pipes, hinged manholes, bottom nozzle with remote shut-off valve. Cut-away, fill and safety valve animations. For Pro users.',href:'spherical-tank-3d.html'},
 {id:'2026-12-15lsr',date:'15 Dec 2026',tag:'New page',title:'Layout & safety rules',text:'42 rules for spacing, pipe racks, supports, access, safety, HSE, tanks and thumb rules. Each one shows what you gain by following it and what can go wrong if you don\'t.',href:'layout-safety-rules.html'},
