@@ -7,7 +7,7 @@ import {OrbitControls} from './three/OrbitControls.js';
 import {RoomEnvironment} from './three/RoomEnvironment.js';
 
 const P = document.getElementById('p-cvs3d');
-const V = '20261225a';
+const V = '20261228a';
 let PRO = null;
 const FREE_PREVIEW = /[?&]free=1/.test(location.search) || location.hash === '#free';
 const isPro = () => !FREE_PREVIEW && (!!window.__cvsPreviewPro || !!(PRO && PRO.active()));
