@@ -60,7 +60,7 @@ function form(type){shot='';
  dlg.innerHTML=`<form class="fb-f" novalidate>
  <div class="fb-hd"><div><h2 id="fbTitle">Send a message</h2><p>Corrections, questions, feedback and ideas. Every message gets a reference number.</p></div><button type="button" class="fb-x" aria-label="Close">×</button></div>
  <div class="fb-ty" role="radiogroup" aria-label="Type">${TYPES.map(([v,l,d],i)=>`<label><input type="radio" name="type" value="${v}"${(type?type===v:i===0)?' checked':''}><b>${l}</b><span>${d}</span></label>`).join('')}</div>
- <label class="fb-lb"><span id="fbQ"></span><textarea name="message" maxlength="4000" required></textarea></label>
+ <label class="fb-lb"><span id="fbQ"></span><textarea name="message" maxlength="10000" required></textarea></label>
  ${pgField()}
  <label class="fb-lb fb-ref"><span>Standard, table and size <small>for corrections</small></span><input type="text" name="reference" maxlength="160" placeholder="e.g. B16.5 Table 9, NPS 4 Class 300"></label>
  <div class="fb-two"><label class="fb-lb"><span>First name <small>optional, shown publicly</small></span><input type="text" name="name" autocomplete="given-name" maxlength="40"></label>

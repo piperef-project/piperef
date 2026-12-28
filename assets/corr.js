@@ -44,8 +44,10 @@ if(!document.getElementById('corr-css')){const st=document.createElement('style'
 .pl-msg{margin:0;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
 .pl-msg.cut{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .pl-more{justify-self:start;border:0;background:none;color:var(--accent);font:inherit;font-size:13px;padding:0;cursor:pointer}
-.pl-rep{font-size:13.5px;line-height:1.5;padding:8px 10px;border-radius:8px;background:var(--paper-2,#F5F7FA);border-left:3px solid var(--accent)}
-.pl-rep b{font-size:12px;color:var(--muted);display:block}
+.pl-rep{display:grid;gap:6px;margin-top:2px;padding:12px 14px;border:1px solid var(--rule,#DCE3EC);border-left:4px solid var(--accent);border-radius:10px;background:var(--paper-2,#F5F7FA)}
+.pl-rh{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--ink)}.pl-rh img{width:20px;height:20px;border-radius:5px}.pl-rh span{font-weight:400;color:var(--muted)}
+.pl-rb{margin:0;font-size:14px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}.pl-rb a{color:var(--accent);overflow-wrap:anywhere}
+.pl-rb.cut{display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden}
 .pl-pg{margin-top:12px;display:flex;justify-content:center}
 .cr-t td,.cr-t th{text-align:left!important}
 .ver-chip{text-decoration:none}.ver-chip:hover{border-color:var(--accent)}
@@ -68,6 +70,9 @@ const saveMine=a=>{try{localStorage.setItem(KEY,JSON.stringify(a.slice(-50)))}ca
 const today=()=>new Date().toISOString().slice(0,10);
 const fmtD=d=>{if(!d)return '—';const x=new Date(d+'T00:00:00');return isNaN(x)?d:x.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});};
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+/* text with its line breaks kept (CSS pre-wrap) and plain web links made clickable */
+const rtext=s=>esc(String(s??'').replace(/\r\n?/g,'\n')).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g,u=>`<a href="${u}" target="_blank" rel="noopener nofollow">${u}</a>`);
+const note=it=>{const s=String(it.summary||''),long=s.length>600||s.split('\n').length>9;return `<div class="pl-rep"><div class="pl-rh"><img src="assets/icons/icon-192.png" alt="">Reply from Pipe Ref team${it.summaryAt?`<span>· ${fmtD(it.summaryAt)}</span>`:''}</div><p class="pl-rb${long?' cut':''}">${rtext(s)}</p>${long?'<button type="button" class="pl-more">Show more</button>':''}</div>`;};
 /* reference: PR-C-YYMMDD-XXXX (C correction, Q question, I idea), no look-alike letters */
 const ABC='23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const newRef=type=>{const d=new Date(),p=n=>String(n).padStart(2,'0');let r='';const a=new Uint8Array(4);(crypto||window.msCrypto).getRandomValues(a);a.forEach(b=>r+=ABC[b%ABC.length]);
@@ -117,9 +122,9 @@ function card(it,local){
  <dl class="cr-kv"><dt>Submitted</dt><dd>${fmtD(it.submitted)}</dd>
  <dt>Data version</dt><dd>${it.from?'v'+esc(it.from):'—'}${it.to?` → <b>v${esc(it.to)}</b>`:''}</dd>
  <dt>Date of correction</dt><dd>${it.corrected?fmtD(it.corrected):it.status==='closed'?'No change needed':'Not yet'}</dd>
- ${it.summary?`<dt>Outcome</dt><dd>${esc(it.summary)}</dd>`:''}
+ 
  ${(it.history||[]).length?`<dt>History</dt><dd>${it.history.map(h=>`${fmtD(h.date)}: ${STS[h.status]||h.status}${h.note?' – '+esc(h.note):''}`).join('<br>')}</dd>`:''}</dl>
- ${it.message?`<p class="pl-msg" style="margin-top:10px">${esc(it.message)}</p>`:''}</div>`;}
+ ${it.message?`<p class="pl-msg" style="margin-top:10px">${rtext(it.message)}</p>`:''}${it.summary?`<div style="margin-top:10px">${note(it)}</div>`:''}</div>`;}
 async function find(ref){ref=(ref||'').trim().toUpperCase();const out=box.querySelector('.cr-res');if(!ref){out.innerHTML='';return;}
  let it=LOG.items.find(x=>x.ref.toUpperCase()===ref);const loc=mine().find(x=>x.ref.toUpperCase()===ref);
  if(!it&&/^PR-[CQIFR]-\d{6}-[A-Z0-9]{4,6}$/.test(ref)){out.innerHTML='<div class="cr-empty">Checking…</div>';try{it=await getJ(API+'/api/corrections/'+encodeURIComponent(ref));}catch(e){}}
@@ -151,8 +156,8 @@ function draw(){
 function plDraw(items,mineRefs){const L=box.querySelector('#plList');if(!L)return;const q=plQ.toLowerCase();
  const f=items.filter(it=>(plT==='all'||(plT==='idea'?/idea/i.test(it.type||''):it.type===plT))&&(!q||[it.ref,it.message,it.summary,LBL(it.page),it.item].join(' ').toLowerCase().includes(q)));
  L.innerHTML=f.length?f.slice(0,plN).map(it=>`<article class="pl-it${mineRefs.has(it.ref)?' mine':''}"><div class="pl-top"><a href="#track" data-ref="${esc(it.ref)}">${esc(it.ref)}</a><span class="pl-ty">${esc(TYL[it.type]||it.type||'Message')}</span><span class="cr-st ${esc(it.status)}">${esc(stl(it))}</span>${it.page&&it.page!=='other'?`<span>${esc(LBL(it.page))}</span>`:''}<span>${fmtD(it.submitted)}${it.who?' · '+esc(it.who):''}${mineRefs.has(it.ref)?' · you':''}</span></div>
- ${it.message?`<p class="pl-msg${it.message.length>220?' cut':''}">${esc(it.message)}</p>${it.message.length>220?'<button type="button" class="pl-more">Show more</button>':''}`:''}
- ${it.summary?`<div class="pl-rep"><b>Reply from Pipe Ref</b>${esc(it.summary)}</div>`:''}</article>`).join(''):`<div class="cr-empty">${items.length?'Nothing matches. Try another word or type.':'No messages yet. Be the first: use the form above or the Feedback tab.'}</div>`;
+ ${it.message?`<p class="pl-msg${it.message.length>220?' cut':''}">${rtext(it.message)}</p>${it.message.length>220?'<button type="button" class="pl-more">Show more</button>':''}`:''}
+ ${it.summary?note(it):''}</article>`).join(''):`<div class="cr-empty">${items.length?'Nothing matches. Try another word or type.':'No messages yet. Be the first: use the form above or the Feedback tab.'}</div>`;
  const pg=box.querySelector('#plPg');pg.innerHTML=f.length>plN?`<button type="button" id="plMore" style="min-height:38px;padding:0 16px;border:1px solid var(--rule-strong);border-radius:var(--r);background:var(--sheet);color:var(--ink);font:inherit;cursor:pointer">Show more (${f.length-plN} left)</button>`:'';}
 box.addEventListener('click',e=>{const t=e.target.closest('[data-plt]');if(t){plT=t.dataset.plt;plN=20;box.querySelectorAll('[data-plt]').forEach(b=>b.setAttribute('aria-pressed',b===t));plRe();return;}
  if(e.target.closest('#plMore')){plN+=20;plRe();return;}
