@@ -8,7 +8,7 @@ import {OrbitControls} from './three/OrbitControls.js';
 import {RoomEnvironment} from './three/RoomEnvironment.js';
 
 const P = document.getElementById('p-bft3d');
-const VER = '20261229a';
+const VER = '20261230a';
 let PRO = null;
 const FREE_PREVIEW = /[?&]free=1/.test(location.search) || location.hash === '#free';
 const isPro = () => !FREE_PREVIEW && (!!window.__bftPreviewPro || !!(PRO && PRO.active()));
