@@ -144,7 +144,7 @@ function draw(){
   <li><span class="cr-st review">Under review</span><br>Being checked against the standard, table and edition you named.</li>
   <li><span class="cr-st verified">Verified, corrected</span><br>Value fixed on the site. The page's data version goes up and the date of correction is logged.</li>
   <li><span class="cr-st closed">Closed, no change</span><br>The value was already right (for example a different edition or a rounding note). The reason is logged.</li></ul></section>
- <section class="cr-sec" id="corr-history"><h2>Public log: questions, corrections and ideas</h2><p>Every message sent through this form or the Feedback panel, with its status and our reply, newest first. Emails are never shown.${LOG.updated?` Updated ${fmtD(LOG.updated)}.`:''}</p>
+ <section class="cr-sec" id="corr-history"><h2>Public log: questions, corrections and ideas</h2><p>Every message sent through this form or the Feedback panel, with its status and our reply, newest first. Emails are never shown. If you attached an image, it reached our team and only we can see it.${LOG.updated?` Updated ${fmtD(LOG.updated)}.`:''}</p>
   <div class="pl-bar"><div class="pl-chips" role="group" aria-label="Type">${TYF.map(([k,l])=>`<button type="button" data-plt="${k}" aria-pressed="${k===plT}">${l}</button>`).join('')}</div><input class="pl-q" id="plQ" type="search" placeholder="Search the log" aria-label="Search the log" value="${esc(plQ)}"></div>
   <div class="pl-list" id="plList"></div><div class="pl-pg" id="plPg"></div>
  </section>

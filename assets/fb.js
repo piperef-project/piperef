@@ -32,7 +32,7 @@ html.ask-lock .fb-edge{display:none}@media print{.fb-edge{display:none}}
 .fb-f textarea{min-height:120px;resize:vertical}
 .fb-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:520px){.fb-two{grid-template-columns:1fr}}.fb-f [hidden]{display:none!important}
 .fb-pg{display:flex;align-items:center;gap:8px;font-size:13.5px;padding:9px 11px;border-radius:10px;background:var(--paper,#F5F7FA)}.fb-pg input{width:18px;height:18px}.fb-pg span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fb-shot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.fb-shot img{max-height:70px;border-radius:8px;border:1px solid var(--rule,#E3E8EF)}
+.fb-f .fb-priv{display:block;margin-top:8px;padding:8px 11px;border-radius:9px;background:rgba(37,99,235,.09);color:var(--ink,#0F1B2D);font-size:12.5px;font-weight:500;line-height:1.45}.fb-shot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.fb-shot img{max-height:70px;border-radius:8px;border:1px solid var(--rule,#E3E8EF)}
 .fb-btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule-strong,#C5CFDC);background:var(--sheet,#fff);color:inherit;font:inherit;font-weight:600;font-size:14px;cursor:pointer}
 .fb-btn.pri{background:var(--accent,#1849A9);border-color:var(--accent,#1849A9);color:#fff}.fb-btn[disabled]{opacity:.6;cursor:wait}
 .fb-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.fb-msg{margin:0;font-size:13.5px}.fb-msg.err{color:var(--bad,#B42318)}
@@ -65,9 +65,9 @@ function form(type){shot='';
  <label class="fb-lb fb-ref"><span>Standard, table and size <small>for corrections</small></span><input type="text" name="reference" maxlength="160" placeholder="e.g. B16.5 Table 9, NPS 4 Class 300"></label>
  <div class="fb-two"><label class="fb-lb"><span>First name <small>optional, shown publicly</small></span><input type="text" name="name" autocomplete="given-name" maxlength="40"></label>
  <label class="fb-lb"><span>Email <small>optional, never shown</small></span><input type="email" name="email" autocomplete="email" maxlength="120" placeholder="you@example.com"></label></div>
- <div class="fb-lb">Screenshot <small>optional: PNG or JPG, shrunk before sending</small><div class="fb-shot"><input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Screenshot"><span class="fb-sp"></span></div></div>
+ <div class="fb-lb">Screenshot <small>optional: PNG or JPG, shrunk before sending</small><div class="fb-shot"><input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Screenshot" aria-describedby="fbPriv"><span class="fb-sp"></span></div><small class="fb-priv" id="fbPriv">Your image reaches our team and only we can see it. It will not appear in the public log.</small></div>
  <input class="fb-hp" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true">
- <p class="fb-note">Your message, its status and our reply are shown publicly on the Contact page. Your email and screenshot are never shown. Please don't include confidential company or client documents.</p>
+ <p class="fb-note">Your message, its status and our reply are shown publicly on the Contact page. Your email is never shown. Please don't include confidential company or client documents.</p>
  <p class="fb-msg" role="status"></p>
  <div class="fb-row"><button type="submit" class="fb-btn pri">Send</button><button type="button" class="fb-btn fb-cancel">Cancel</button></div></form>`;
  const f=dlg.querySelector('form'),q=dlg.querySelector('#fbQ'),msg=dlg.querySelector('.fb-msg');
