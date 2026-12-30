@@ -4,7 +4,7 @@
    Key dimensions only, compiled from public manufacturer and reference tables; always confirm against
    the current edition of each standard. */
 const P = document.getElementById('p-stdc');
-const VER = '20261230a';
+const VER = '20261230b';
 let PRO = null;
 const FREE_PREVIEW = /[?&]free=1/.test(location.search) || location.hash === '#free';
 const isPro = () => !FREE_PREVIEW && (!!window.__stdcPreviewPro || !!(PRO && PRO.active()));
@@ -30,17 +30,37 @@ const J_SGP = [2.8, 2.8, 3.2, 3.5, 3.5, 3.8, 4.2, 4.2, 4.5, 4.5, 5.0, 5.8, 6.6, 
 const I_OD = [21.3, 26.9, 33.7, 42.4, 48.3, 60.3, 76.1, 88.9, 114.3, 139.7, 165.1, 219.1, 273.0, 323.9, 355.6, 406.4, 457.0, 508.0, 610.0];
 const I_M = [2.6, 2.6, 3.2, 3.2, 3.2, 3.6, 3.6, 4.0, 4.5, 4.8, 4.8];
 const I_H = [3.2, 3.2, 4.0, 4.0, 4.0, 4.5, 4.5, 4.8, 5.4, 5.4, 5.4];
-/* flange drilling: [outside dia, bolt circle, number of bolts, bolt, hole dia] */
-const BH = {'1/2"': 15.9, '5/8"': 19.0, '3/4"': 22.2, '7/8"': 25.4, '1"': 28.6, '1-1/8"': 31.8, '1-1/4"': 34.9};
-const F150 = [[90, 60.3, 4, '1/2"'], [100, 69.9, 4, '1/2"'], [110, 79.4, 4, '1/2"'], [115, 88.9, 4, '1/2"'], [125, 98.4, 4, '1/2"'], [150, 120.7, 4, '5/8"'], [180, 139.7, 4, '5/8"'], [190, 152.4, 4, '5/8"'], [230, 190.5, 8, '5/8"'], [255, 215.9, 8, '3/4"'], [280, 241.3, 8, '3/4"'], [345, 298.5, 8, '3/4"'], [405, 362.0, 12, '7/8"'], [485, 431.8, 12, '7/8"'], [535, 476.3, 12, '1"'], [595, 539.8, 16, '1"'], [635, 577.9, 16, '1-1/8"'], [700, 635.0, 20, '1-1/8"'], [815, 749.3, 20, '1-1/4"']].map(([d, k, n, b]) => [d, k, n, b, BH[b]]);
-const FPN16 = [[95, 65, 4, 'M12', 14], [105, 75, 4, 'M12', 14], [115, 85, 4, 'M12', 14], [140, 100, 4, 'M16', 18], [150, 110, 4, 'M16', 18], [165, 125, 4, 'M16', 18], [185, 145, 8, 'M16', 18], [200, 160, 8, 'M16', 18], [220, 180, 8, 'M16', 18], [250, 210, 8, 'M16', 18], [285, 240, 8, 'M20', 22], [340, 295, 12, 'M20', 22], [405, 355, 12, 'M24', 26], [460, 410, 12, 'M24', 26], [520, 470, 16, 'M24', 26], [580, 525, 16, 'M27', 30], [640, 585, 20, 'M27', 30], [715, 650, 20, 'M30', 33], [840, 770, 20, 'M33', 36]];
-const JB = {15: 'M12', 19: 'M16', 23: 'M20', 25: 'M22', 27: 'M24', 33: 'M30'};
-const F10K = [[95, 70, 4, 15], [100, 75, 4, 15], [125, 90, 4, 19], [135, 100, 4, 19], [140, 105, 4, 19], [155, 120, 4, 19], [175, 140, 4, 19], [185, 150, 8, 19], [210, 175, 8, 19], [250, 210, 8, 23], [280, 240, 8, 23], [330, 290, 12, 23], [400, 355, 12, 25], [445, 400, 16, 25], [490, 445, 16, 25], [560, 510, 16, 27], [620, 565, 20, 27], [675, 620, 20, 27], [795, 730, 24, 33]].map(([d, k, n, h]) => [d, k, n, JB[h], h]);
-const FLG = {a150: ['ASME B16.5 Class 150', F150], pn16: ['EN 1092-1 PN16', FPN16], k10: ['JIS B2220 10K', F10K]};
+/* flange drilling by rating, index-aligned to SIZES. ASME B16.5 in inches [OD, bolt circle, bolts, bolt dia] (same data as the flanges page);
+   EN 1092-1 and JIS B2220 in mm [OD, bolt circle, hole, bolts, bolt M]. null = no such size in that rating. */
+const FA = {
+  '150': [[3.5,2.38,4,'1/2'], [3.88,2.75,4,'1/2'], [4.25,3.12,4,'1/2'], [4.62,3.5,4,'1/2'], [5,3.88,4,'1/2'], [6,4.75,4,'5/8'], [7,5.5,4,'5/8'], [7.5,6,4,'5/8'], [9,7.5,8,'5/8'], [10,8.5,8,'3/4'], [11,9.5,8,'3/4'], [13.5,11.75,8,'3/4'], [16,14.25,12,'7/8'], [19,17,12,'7/8'], [21,18.75,12,'1'], [23.5,21.25,16,'1'], [25,22.75,16,'1-1/8'], [27.5,25,20,'1-1/8'], [32,29.5,20,'1-1/4']],
+  '300': [[3.75,2.62,4,'1/2'], [4.62,3.25,4,'5/8'], [4.88,3.5,4,'5/8'], [5.25,3.88,4,'5/8'], [6.12,4.5,4,'3/4'], [6.5,5,8,'5/8'], [7.5,5.88,8,'3/4'], [8.25,6.62,8,'3/4'], [10,7.88,8,'3/4'], [11,9.25,8,'3/4'], [12.5,10.62,12,'3/4'], [15,13,12,'7/8'], [17.5,15.25,16,'1'], [20.5,17.75,16,'1-1/8'], [23,20.25,20,'1-1/8'], [25.5,22.5,20,'1-1/4'], [28,24.75,24,'1-1/4'], [30.5,27,24,'1-1/4'], [36,32,24,'1-1/2']],
+  '600': [[3.75,2.62,4,'1/2'], [4.62,3.25,4,'5/8'], [4.88,3.5,4,'5/8'], [5.25,3.88,4,'5/8'], [6.12,4.5,4,'3/4'], [6.5,5,8,'5/8'], [7.5,5.88,8,'3/4'], [8.25,6.62,8,'3/4'], [10.75,8.5,8,'7/8'], [13,10.5,8,'1'], [14,11.5,12,'1'], [16.5,13.75,12,'1-1/8'], [20,17,16,'1-1/4'], [22,19.25,20,'1-1/4'], [23.75,20.75,20,'1-3/8'], [27,23.75,20,'1-1/2'], [29.25,25.75,20,'1-5/8'], [32,28.5,24,'1-5/8'], [37,33,24,'1-7/8']],
+  '900': [[4.75,3.25,4,'3/4'], [5.12,3.5,4,'3/4'], [5.88,4,4,'7/8'], [6.25,4.38,4,'7/8'], [7,4.88,4,'1'], [8.5,6.5,8,'7/8'], [9.62,7.5,8,'1'], [9.5,7.5,8,'7/8'], [11.5,9.25,8,'1-1/8'], [13.75,11,8,'1-1/4'], [15,12.5,12,'1-1/8'], [18.5,15.5,12,'1-3/8'], [21.5,18.5,16,'1-3/8'], [24,21,20,'1-3/8'], [25.25,22,20,'1-1/2'], [27.75,24.25,20,'1-5/8'], [31,27,20,'1-7/8'], [33.75,29.5,20,'2'], [41,35.5,20,'2-1/2']],
+  '1500': [[4.75,3.25,4,'3/4'], [5.12,3.5,4,'3/4'], [5.88,4,4,'7/8'], [6.25,4.38,4,'7/8'], [7,4.88,4,'1'], [8.5,6.5,8,'7/8'], [9.62,7.5,8,'1'], [10.5,8,8,'1-1/8'], [12.25,9.5,8,'1-1/4'], [14.75,11.5,8,'1-1/2'], [15.5,12.5,12,'1-3/8'], [19,15.5,12,'1-5/8'], [23,19,12,'1-7/8'], [26.5,22.5,16,'2'], [29.5,25,16,'2-1/4'], [32.5,27.75,16,'2-1/2'], [36,30.5,16,'2-3/4'], [38.75,32.75,16,'3'], [46,39,16,'3-1/2']],
+  '2500': [[5.25,3.5,4,'3/4'], [5.5,3.75,4,'3/4'], [6.25,4.25,4,'7/8'], [7.25,5.12,4,'1'], [8,5.75,4,'1-1/8'], [9.25,6.75,8,'1'], [10.5,7.75,8,'1-1/8'], [12,9,8,'1-1/4'], [14,10.75,8,'1-1/2'], [16.5,12.75,8,'1-3/4'], [19,14.5,8,'2'], [21.75,17.25,12,'2'], [26.5,21.25,12,'2-1/2'], [30,24.38,12,'2-3/4'], null, null, null, null, null]};
+const FM = {
+  'PN10': [[95,65,14,4,12], [105,75,14,4,12], [115,85,14,4,12], [140,100,18,4,16], [150,110,18,4,16], [165,125,18,4,16], [185,145,18,8,16], [200,160,18,8,16], [220,180,18,8,16], [250,210,18,8,16], [285,240,22,8,20], [340,295,22,8,20], [395,350,22,12,20], [445,400,22,12,20], [505,460,22,16,20], [565,515,26,16,24], [615,565,26,20,24], [670,620,26,20,24], [780,725,30,20,27]],
+  'PN16': [[95,65,14,4,12], [105,75,14,4,12], [115,85,14,4,12], [140,100,18,4,16], [150,110,18,4,16], [165,125,18,4,16], [185,145,18,8,16], [200,160,18,8,16], [220,180,18,8,16], [250,210,18,8,16], [285,240,22,8,20], [340,295,22,12,20], [405,355,26,12,24], [460,410,26,12,24], [520,470,26,16,24], [580,525,30,16,27], [640,585,30,20,27], [715,650,33,20,30], [840,770,36,20,33]],
+  'PN25': [[95,65,14,4,12], [105,75,14,4,12], [115,85,14,4,12], [140,100,18,4,16], [150,110,18,4,16], [165,125,18,4,16], [185,145,18,8,16], [200,160,18,8,16], [235,190,22,8,20], [270,220,26,8,24], [300,250,26,8,24], [360,310,26,12,24], [425,370,30,12,27], [485,430,30,16,27], [555,490,33,16,30], [620,550,36,16,33], [670,600,36,20,33], [730,660,36,20,33], [845,770,39,20,36]],
+  'PN40': [[95,65,14,4,12], [105,75,14,4,12], [115,85,14,4,12], [140,100,18,4,16], [150,110,18,4,16], [165,125,18,4,16], [185,145,18,8,16], [200,160,18,8,16], [235,190,22,8,20], [270,220,26,8,24], [300,250,26,8,24], [375,320,30,12,27], [450,385,33,12,30], [515,450,33,16,30], [580,510,36,16,33], [660,585,39,16,36], [685,610,39,20,36], [755,670,42,20,39], [890,795,48,20,45]],
+  'PN63': [[105,75,14,4,12], [130,90,18,4,16], [140,100,18,4,16], [155,110,22,4,20], [170,125,22,4,20], [180,135,22,4,20], [205,160,22,8,20], [215,170,22,8,20], [250,200,26,8,24], [295,240,30,8,27], [345,280,33,8,30], [415,345,36,12,33], [470,400,36,12,33], [530,460,36,16,33], [600,525,39,16,36], [670,585,42,16,39], null, [800,705,48,20,45], [930,820,56,20,52]],
+  '10K': [[95,70,15,4,12], [100,75,15,4,12], [125,90,19,4,16], [135,100,19,4,16], [140,105,19,4,16], [155,120,19,4,16], [175,140,19,4,16], [185,150,19,8,16], [210,175,19,8,16], [250,210,23,8,20], [280,240,23,8,20], [330,290,23,12,20], [400,355,25,12,22], [445,400,25,16,22], [490,445,25,16,22], [560,510,27,16,24], [620,565,27,20,24], [675,620,27,20,24], [795,730,33,24,30]],
+  '16K': [[95,70,15,4,12], [100,75,15,4,12], [125,90,19,4,16], [135,100,19,4,16], [140,105,19,4,16], [155,120,19,8,16], [175,140,19,8,16], [200,160,23,8,20], [225,185,23,8,20], [270,225,25,8,22], [305,260,25,12,22], [350,305,25,12,22], [430,380,27,12,24], [480,430,27,16,24], [540,480,33,16,30], [605,540,33,16,30], [675,605,33,20,30], [730,660,33,20,30], [845,770,39,24,36]],
+  '20K': [[95,70,15,4,12], [100,75,15,4,12], [125,90,19,4,16], [135,100,19,4,16], [140,105,19,4,16], [155,120,19,8,16], [175,140,19,8,16], [200,160,23,8,20], [225,185,23,8,20], [270,225,25,8,22], [305,260,25,12,22], [350,305,25,12,22], [430,380,27,12,24], [480,430,27,16,24], [540,480,33,16,30], [605,540,33,16,30], [675,605,33,20,30], [730,660,33,20,30], [845,770,39,24,36]],
+  '30K': [[115,80,19,4,16], [120,85,19,4,16], [130,95,19,4,16], [140,105,19,4,16], [160,120,23,4,20], [165,130,19,8,16], [200,160,23,8,20], [210,170,23,8,20], [240,195,25,8,22], [275,230,25,8,22], [325,275,27,12,24], [370,320,27,12,24], [450,390,33,12,30], [515,450,33,16,30], [560,495,33,16,30], [630,560,39,16,36], null, null, null],
+};
+const IN = {'1/2': .5, '5/8': .625, '3/4': .75, '7/8': .875, '1': 1, '1-1/8': 1.125, '1-1/4': 1.25, '1-3/8': 1.375, '1-1/2': 1.5, '1-5/8': 1.625, '1-3/4': 1.75, '1-7/8': 1.875, '2': 2, '2-1/4': 2.25, '2-1/2': 2.5, '2-3/4': 2.75, '3': 3, '3-1/2': 3.5};
+const STDS = {asme: ['ASME B16.5', Object.keys(FA)], en: ['EN 1092-1', ['PN10', 'PN16', 'PN25', 'PN40', 'PN63']], jis: ['JIS B2220', ['10K', '16K', '20K', '30K']]};
+const stdOf = k => k in FA ? 'asme' : k.startsWith('PN') ? 'en' : 'jis';
+const ratName = k => k in FA ? 'Class ' + k : k;
+const fName = k => STDS[stdOf(k)][0] + ' ' + ratName(k);
+/* [name, OD, bolt circle, bolts, bolt label, hole, bolt mm] or null */
+function flgRow(k, i) { const r = (FA[k] || FM[k])[i]; if (!r) return null; if (k in FA) { const d = IN[r[3]]; return [fName(k), r[0] * 25.4, r[1] * 25.4, r[2], r[3] + '"', (d + .125) * 25.4, d * 25.4]; } return [fName(k), r[0], r[1], r[3], 'M' + r[4], r[2], r[4]]; }
 /* 90° long-radius elbow centre-to-end; flanged gate valve face-to-face */
 const ELB_A = [38, 38, 38, 48, 57, 76, 95, 114, 152, 190, 229, 305, 381, 457, 533, 610, 686, 762, 914];
 const ELB_J = [38.1, 38.1, 38.1, 47.6, 57.2, 76.2, 95.3, 114.3, 152.4, 190.5, 228.6, 304.8, 381.0, 457.2, 533.4, 609.6, 685.8, 762.0, 914.4];
-const GV_A = [108, 117, 127, 140, 165, 178, 190, 203, 229, 254, 267, 292, 330, 356, 381, 406, 432, 457, 508];
+const GV_C = {"150": [108, 117, 127, 140, 165, 178, 190, 203, 229, 254, 267, 292, 330, 356, 381, 406, 432, 457, 508], "300": [140, 152, 165, 178, 190, 216, 241, 282, 305, 381, 403, 419, 457, 502, 762, 838, 914, 991, 1143], "600": [165, 190, 216, 229, 241, 292, 330, 356, 432, 508, 559, 660, 787, 838, 889, 991, 1092, 1194, 1397], "900": [null, null, 254, 279, 305, 368, 419, 381, 457, 559, 610, 737, 838, 965, 1029, 1130, 1219, 1321, 1549], "1500": [null, null, 254, 279, 305, 368, 419, 470, 546, 673, 705, 832, 991, 1130, 1257, 1384, 1537, 1664, 1943], "2500": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]};   // ASME B16.10 gate valve, by class
 const GV_14 = [115, 120, 125, 130, 140, 150, 170, 180, 190, 200, 210, 230, 250, 270, 290, 310, 330, 350, 390];
 const GV_15 = [null, null, 120, 140, 240, 250, 270, 280, 300, 325, 350, 400, 450, 500, 550, 600, 650, 700, 800];
 /* materials: nearest equivalents, not identical */
@@ -63,6 +83,47 @@ const MAT = [
   ['Plate', 'Pressure vessel', 'A516 Gr 70', 'P295GH / P355GH (EN 10028-2)', '—', 'SGV480 (G3118)'],
 ];
 
+/* ------------------------------------------------------------------ pressure-temperature ratings, carbon steel, bar g
+   ASME B16.5 group 1.1 (A105) · EN 1092-1 group 3E0 (P250GH) · JIS B2220 carbon steel, group 1.1.
+   ASME and EN: linear interpolation. JIS: next higher tabulated temperature is used (conservative). */
+const RAT = {
+  asme: {n: 'ASME B16.5', sub: 'A105, group 1.1', T: [38, 50, 100, 150, 200, 250, 300, 325, 350, 375, 400, 425, 450], lin: true, C: {
+    'Class 150': [19.6, 19.2, 17.7, 15.8, 13.8, 12.1, 10.2, 9.3, 8.4, 7.4, 6.5, 5.5, 4.6], 'Class 300': [51.1, 50.1, 46.6, 45.1, 43.8, 41.9, 39.8, 38.7, 37.6, 36.4, 34.7, 28.8, 23.0],
+    'Class 600': [102.1, 100.2, 93.2, 90.2, 87.6, 83.9, 79.6, 77.4, 75.1, 72.7, 69.4, 57.5, 46.0], 'Class 900': [153.2, 150.4, 139.8, 135.2, 131.4, 125.8, 119.5, 116.1, 112.7, 109.1, 104.2, 86.3, 69.0],
+    'Class 1500': [255.3, 250.6, 233.0, 225.4, 219.0, 209.7, 199.1, 193.6, 187.8, 181.8, 173.6, 143.8, 115.0], 'Class 2500': [425.5, 417.7, 388.3, 375.6, 365.0, 349.5, 331.8, 322.6, 313.0, 303.1, 289.3, 239.7, 191.7]}},
+  en: {n: 'EN 1092-1', sub: 'P250GH, group 3E0', T: [50, 100, 150, 200, 250, 300, 350, 400, 450], lin: true, C: {
+    PN10: [10.0, 9.2, 8.8, 8.3, 7.6, 6.9, 6.4, 5.9, 3.2], PN16: [16.0, 14.8, 14.0, 13.3, 12.1, 11.0, 10.2, 9.5, 5.2], PN25: [25.0, 23.2, 22.0, 20.8, 19.0, 17.2, 16.0, 14.8, 8.2],
+    PN40: [40.0, 37.1, 35.2, 33.3, 30.4, 27.6, 25.7, 23.8, 13.1], PN63: [63.0, 58.5, 55.5, 52.5, 48.0, 43.5, 40.5, 37.5, 20.7]}},
+  jis: {n: 'JIS B2220', sub: 'carbon steel, group 1.1', T: [120, 220, 300, 350, 400, 425], lin: false, C: {
+    '10K': [14, 12, 10], '16K': [27, 25, 23, 21, 18, 16], '20K': [34, 31, 29, 26, 23, 20], '30K': [51, 46, 43, 39, 34, 30], '40K': [68, 62, 57, 52, 46, 40], '63K': [107, 97, 90, 81, 72, 63]}}};
+function rate(std, cls, t) { const S = RAT[std], v = S.C[cls], T = S.T; if (t <= T[0]) return v[0]; for (let k = 1; k < v.length; k++) if (t <= T[k]) return S.lin ? v[k - 1] + (v[k] - v[k - 1]) * (t - T[k - 1]) / (T[k] - T[k - 1]) : v[k]; return null; }
+let dP = 10, dT = 200, rg = 'lo';
+const TRIO = {lo: ['Class 150 · PN16 · 10K', [['asme', 'Class 150'], ['en', 'PN16'], ['jis', '10K']]], hi: ['Class 300 · PN40 · 20K', [['asme', 'Class 300'], ['en', 'PN40'], ['jis', '20K']]]};
+const RCOL = {asme: '#1E40AF', en: '#B45309', jis: '#0F766E'};
+function rateChart() { const L = TRIO[rg][1], W = 560, H0 = 250, x = t => 44 + t / 450 * (W - 150), mx = rg === 'lo' ? 20 : 52, y = v => 214 - v / mx * 196, st = rg === 'lo' ? 5 : 10; let g = '';
+  for (let v = 0; v <= mx; v += st) g += `<line x1="44" x2="${W - 106}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" stroke-opacity=".13"/><text x="38" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity=".7">${v}</text>`;
+  for (let t = 0; t <= 450; t += 100) g += `<text x="${x(t)}" y="230" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity=".7">${t}</text>`;
+  const ends = [];
+  for (const [k, c] of L) { const S = RAT[k], v = S.C[c]; let d = `M${x(0)} ${y(v[0])}`; if (S.lin) for (let q = 0; q < v.length; q++) d += `L${x(S.T[q]).toFixed(1)} ${y(v[q]).toFixed(1)}`; else for (let q = 0; q < v.length; q++) d += `${q ? `L${x(S.T[q - 1]).toFixed(1)} ${y(v[q]).toFixed(1)}` : ''}L${x(S.T[q]).toFixed(1)} ${y(v[q]).toFixed(1)}`;
+    g += `<path d="${d}" fill="none" stroke="${RCOL[k]}" stroke-width="2.4"/>`; const e = S.T[v.length - 1]; ends.push(e < 450 ? [x(e) - 30, y(v[v.length - 1]) + 17, c, RCOL[k]] : [x(e) + 6, y(v[v.length - 1]) + 4, c, RCOL[k]]); }
+  ends.sort((a, b) => a[1] - b[1]); for (let q = 1; q < ends.length; q++) if (Math.abs(ends[q][0] - ends[q - 1][0]) < 70 && ends[q][1] - ends[q - 1][1] < 14) ends[q][1] = ends[q - 1][1] + 14;
+  g += ends.map(e => `<text x="${e[0]}" y="${e[1]}" font-size="12" font-weight="700" stroke="var(--sheet,#fff)" stroke-width="4" paint-order="stroke" stroke-linejoin="round" fill="${e[3]}">${e[2]}</text>`).join('');
+  if (dT <= 450 && dP <= mx) g += `<circle cx="${x(dT)}" cy="${y(dP)}" r="5" fill="#DC2626" stroke="#fff" stroke-width="1.5"/><text x="${x(dT)}" y="${y(dP) + (dP < mx * .12 ? -11 : 19)}" text-anchor="middle" font-size="11.5" font-weight="700" stroke="var(--sheet,#fff)" stroke-width="4" paint-order="stroke" stroke-linejoin="round" fill="#DC2626">your design</text>`;
+  return `<svg viewBox="0 0 ${W} ${H0}" role="img" aria-label="Maximum working pressure against temperature for ${esc(TRIO[rg][0])}">${g}<text x="${(44 + W - 106) / 2}" y="246" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity=".7">Temperature, °C</text><text x="12" y="112" transform="rotate(-90 12 112)" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity=".7">Pressure, bar g</text></svg>`; }
+/* lowest rating that holds the design condition and has flange dimensions on this page */
+function picks() { const o = {}; for (const q in STDS) o[q] = STDS[q][1].find(k => { const v = rate(q, ratName(k), dT); return v != null && v >= dP - 1e-9; }); return o; }
+function rateCard() {
+  const cols = Object.entries(RAT).map(([k, S]) => { const L = Object.keys(S.C).map(c => [c, rate(k, c, dT)]), pick = L.find(([, v]) => v != null && v >= dP - 1e-9); return {k, S, L, pick}; });
+  return `<section class="sc-card" id="scRate"><h2>Pressure ratings: what each class holds when it is hot</h2><p>Class, PN and K are names, not pressures at your temperature. Enter the design condition and see the lowest rating that holds it in each standard. Carbon steel only.</p>
+<div class="sc-mate" style="max-width:460px"><label>Design pressure (bar g)<input type="number" data-r="p" min="0" max="430" step="any" value="${dP}"></label><label>Design temperature (°C)<input type="number" data-r="t" min="0" max="450" step="any" value="${dT}"></label></div>
+<div class="sc-rate">${cols.map(({k, S, L, pick}) => `<div><span class="sc-note"><b>${S.n}</b> · ${S.sub}</span><strong class="${pick ? '' : 'd2'}">${pick ? pick[0] : 'None listed'}</strong><span class="sc-note">${pick ? `holds ${f1(pick[1])} bar at ${dT} °C` : L.every(([, v]) => v == null) ? `no rating listed at ${dT} °C` : 'above the ratings listed here'}</span>
+<ul>${L.map(([c, v]) => `<li class="${pick && c === pick[0] ? 'on' : ''}"><span>${c}</span><span class="${v == null || v < dP ? 'd2' : 'd0'}">${v == null ? 'not rated' : f1(v)}</span></li>`).join('')}</ul></div>`).join('')}</div>
+${picks()[stdOf(mA.k)] && picks()[stdOf(mB.k)] ? `<button type="button" class="sc-btn" data-use>Use these ratings for flanges A and B</button>` : ''}
+<div class="sc-filter" style="margin-top:14px">${Object.entries(TRIO).map(([k, [n]]) => `<button type="button" data-rg="${k}" aria-pressed="${k === rg}" style="font:inherit;font-size:13px;padding:5px 10px;border:1px solid var(--rule,#dce3ee);border-radius:999px;background:${k === rg ? 'var(--accent,#1E40AF)' : 'var(--sheet,#fff)'};color:${k === rg ? '#fff' : 'var(--ink)'};cursor:pointer">${n}</button>`).join('')}</div>
+<div class="sc-chart">${rateChart()}</div>
+<ul class="sc-note"><li><b>Class 150 is not always stronger than PN16.</b> It starts higher (19.6 against 16 bar) but falls faster: they are equal at 250 °C, and above that PN16 carbon steel is rated higher.</li><li><b>Two different flanges bolted together are only as good as the weaker one</b> at the design temperature.</li><li><b>IS:</b> Indian process projects normally order ASME B16.5 flanges, so use the ASME column.</li><li>Between listed temperatures, ASME and EN values are interpolated; for JIS the next higher listed temperature is used, which is the safe side.</li><li>Not covered: stainless and alloy steels, temperatures below 0 °C, EN ratings above PN63. ASME cautions against long use of A105 above 425 °C.</li></ul></section>`; }
+
+const OD_OF = {asme: A_OD, en: E_OD, jis: J_OD};
 /* ------------------------------------------------------------------ UI */
 const css = document.createElement('style'); css.textContent = `
 #p-stdc .sc-pick{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px}#p-stdc .sc-pick button{font:inherit;font-size:13.5px;padding:6px 10px;border:1px solid var(--rule,#dce3ee);border-radius:8px;background:var(--sheet,#fff);color:var(--ink);cursor:pointer;min-width:52px}
@@ -79,12 +140,16 @@ const css = document.createElement('style'); css.textContent = `
 #p-stdc .sc-mate{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}#p-stdc select{font:inherit;padding:7px 9px;border:1px solid var(--rule,#dce3ee);border-radius:8px;width:100%;background:var(--sheet,#fff);color:var(--ink)}
 #p-stdc .sc-verdict{border-radius:12px;padding:12px 14px;margin:10px 0;font-size:14.5px;line-height:1.5}#p-stdc .v0{background:#dcfce7;color:#14532d}#p-stdc .v1{background:#fef3c7;color:#78350f}#p-stdc .v2{background:#fee2e2;color:#7f1d1d}
 #p-stdc .sc-ov{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}#p-stdc .sc-ov svg{width:100%;height:auto;max-width:420px;display:block;margin:auto}
+#p-stdc input[type=number]{font:inherit;padding:7px 9px;border:1px solid var(--rule,#dce3ee);border-radius:8px;width:100%;background:var(--sheet,#fff);color:var(--ink)}
+#p-stdc .sc-rate{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}#p-stdc .sc-rate>div{border:1px solid var(--rule,#dce3ee);border-radius:10px;padding:10px 12px}#p-stdc .sc-rate strong{display:block;font-size:22px;margin:2px 0}#p-stdc .sc-rate ul{list-style:none;margin:8px 0 0;padding:0;font-size:13.5px}#p-stdc .sc-rate li{display:flex;justify-content:space-between;padding:3px 6px;border-radius:6px;font-variant-numeric:tabular-nums}#p-stdc .sc-rate li.on{background:var(--paper,#eef3fb);font-weight:700}
+#p-stdc .sc-chart{max-width:640px}#p-stdc .sc-chart svg{width:100%;height:auto;display:block;color:var(--ink)}
+#p-stdc .sc-mate fieldset{border:1px solid var(--rule,#dce3ee);border-radius:10px;padding:8px 12px 12px;margin:0;display:grid;grid-template-columns:1.25fr 1fr 1.1fr;gap:10px;min-width:0}#p-stdc .sc-ov1 svg{width:100%;max-width:420px;height:auto;display:block;margin:4px auto 0}#p-stdc .sc-mate legend{font-weight:700;padding:0 6px}#p-stdc .v4{background:var(--paper,#eef2f7);color:var(--ink)}
 #p-stdc .sc-filter{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
 #p-stdc .sc-note{font-size:13px;color:var(--muted);line-height:1.55}
-@media(max-width:720px){#p-stdc .sc-names{grid-template-columns:repeat(2,1fr)}#p-stdc .sc-ov,#p-stdc .sc-mate{grid-template-columns:1fr}}`;
+@media(max-width:720px){#p-stdc .sc-names{grid-template-columns:repeat(2,1fr)}#p-stdc .sc-ov,#p-stdc .sc-mate,#p-stdc .sc-rate{grid-template-columns:1fr}#p-stdc .sc-mate fieldset{grid-template-columns:1fr 1fr}#p-stdc .sc-mate fieldset label:first-of-type{grid-column:1/-1}#p-stdc .sc-ab{min-width:0;font-size:13px}#p-stdc .sc-ab th,#p-stdc .sc-ab td{padding:7px 4px;white-space:normal}#p-stdc .sc-ab thead th{font-size:11.5px}}`;
 document.head.appendChild(css);
 
-let si = 8, mA = 'a150', mB = 'pn16', matF = 'All';
+let si = 8, matF = 'All', gc = '150', mA = {k: '150', i: 8}, mB = {k: 'PN16', i: 8};
 const diff = (v, ref) => { if (v == null || ref == null) return ['', '']; const d = Math.round((v - ref) * 10) / 10; if (Math.abs(d) < .05) return ['d0', 'same']; const k = Math.abs(d) <= .5 ? 'd1' : 'd2'; return [k, (d > 0 ? '+' : '') + d.toFixed(1)]; };
 function odVerdict(i) { const a = A_OD[i], e = E_OD[i], j = J_OD[i], s = I_OD[i];
   const out = []; const ej = Math.abs(e - a), jj = Math.abs(j - a), ij = Math.abs(s - a);
@@ -104,47 +169,58 @@ function pipeCard(i) { const nb = i <= 10;
   return `<section class="sc-card"><h2>Pipe: outside diameter and wall</h2><p>Same nominal size, but not always the same pipe. Differences are shown against ASME.</p>
 <table><thead><tr><th>Standard</th><th>OD (mm)</th><th>vs ASME</th><th>Wall (mm)</th></tr></thead><tbody>${rows.map(([n, od, w]) => { const [c, t] = diff(od, A_OD[i]); return `<tr><th>${n}</th><td class="n">${f1(od)}</td><td class="n ${c}">${n.startsWith('ASME') ? '—' : t}</td><td>${w}</td></tr>`; }).join('')}</tbody></table>
 <ul class="sc-note">${odVerdict(i).map(t => `<li>${esc(t)}</li>`).join('')}${i === 10 ? '<li>150 NB: IS 1239 tube is 165.1 mm OD, while IS 3589 pipe is 168.3 mm (same as ASME and EN).</li>' : ''}</ul></section>`; }
-function flgRow(k, i) { const [n, T] = FLG[k], [d, bc, nb, bt, h] = T[i]; return [n, d, bc, nb, bt, h]; }
-function flangeCard(i) { const r = ['a150', 'pn16', 'k10'].map(k => flgRow(k, i)), ref = r[0];
-  return `<section class="sc-card"><h2>Flange drilling (most common class of each)</h2><p>Bolt circle and bolt count decide whether two flanges bolt together. Pressure ratings are not equal: Class 150 ≈ 20 bar, PN16 = 16 bar, 10K ≈ 14 bar at ambient for carbon steel.</p>
-<table><thead><tr><th>Standard</th><th>Flange OD</th><th>Bolt circle</th><th>vs ASME</th><th>Bolts</th><th>Hole</th></tr></thead><tbody>${r.map((x, j) => { const [c, t] = diff(x[2], ref[2]); return `<tr><th>${x[0]}</th><td class="n">${x[1]}</td><td class="n">${f1(x[2])}</td><td class="n ${j ? c : ''}">${j ? t : '—'}</td><td class="n">${x[3]} × ${x[4]}</td><td class="n">${f1(x[5])}</td></tr>`; }).join('')}</tbody></table>
-<p class="sc-note">IS 6392 flange drilling is not compared here: most Indian process projects order ASME B16.5 flanges. ${isPro() ? 'Use the mating checker below to see whether two of these bolt together.' : 'The mating checker below (Pro) tells you whether two of these bolt together and draws both patterns to scale.'}</p></section>`; }
-function fitCard(i) { const g14 = GV_14[i], g15 = GV_15[i];
+const ratOpts = (std, sel) => STDS[std][1].map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${ratName(k)}</option>`).join('');
+const stdOpts = sel => Object.keys(STDS).map(q => `<option value="${q}" ${q === sel ? 'selected' : ''}>${STDS[q][0]}</option>`).join('');
+const sizeOpts = sel => SIZES.map(([n, d], k) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${n}" / DN${d}</option>`).join('');
+/* when the standard changes, start from the usual counterpart of the old rating */
+const LEVEL = [['150', 'PN10', 'PN16', '10K'], ['300', 'PN25', 'PN40', '16K', '20K']], START = {asme: ['150', '300', '600'], en: ['PN16', 'PN40', 'PN63'], jis: ['10K', '20K', '30K']};
+const counterpart = (k, std) => { const l = LEVEL.findIndex(x => x.includes(k)); return START[std][l < 0 ? 2 : l]; };
+function fitCard(i) { const ga = GV_C[gc][i], g14 = GV_14[i], g15 = GV_15[i];
   return `<section class="sc-card"><h2>Fittings and valves</h2><p>Long-radius 90° elbow centre-to-end, and flanged gate valve face-to-face.</p>
 <table><thead><tr><th>Item</th><th>ASME</th><th>EN</th><th>JIS</th></tr></thead><tbody>
 <tr><th>90° LR elbow, centre to end (mm)</th><td class="n">${ELB_A[i]} <span class="sc-note">B16.9</span></td><td class="n">${ELB_A[i]} <span class="sc-note">10253-2, type 3D</span></td><td class="n">${f1(ELB_J[i])} <span class="sc-note">B2311</span></td></tr>
-<tr><th>Gate valve, flanged, face to face (mm)</th><td class="n">${GV_A[i]} <span class="sc-note">B16.10 Cl 150</span></td><td class="n">${g14 ?? '—'} <span class="sc-note">EN 558 series 14 (short, ex DIN F4)</span>${g15 ? `<br>${g15} <span class="sc-note">series 15 (long, ex DIN F5)</span>` : ''}</td><td class="n">—</td></tr></tbody></table>
+<tr><th>Gate valve, flanged, face to face (mm)</th><td class="n">${ga ?? '—'} <span class="sc-note">B16.10</span> <select data-gc aria-label="ASME valve class" style="width:auto;display:inline-block;padding:4px 6px">${ratOpts('asme', gc)}</select></td><td class="n">${g14 ?? '—'} <span class="sc-note">EN 558 series 14 (short, ex DIN F4)</span>${g15 ? `<br>${g15} <span class="sc-note">series 15 (long, ex DIN F5)</span>` : ''}</td><td class="n">—</td></tr></tbody></table>
 <ul class="sc-note"><li>Elbows: all three use 1.5 × nominal size, so the centre-to-end matches; but the elbow OD follows its own pipe standard (see the pipe table).</li>${i < 2 ? '<li>The older DIN 2605 type 3 elbow is shorter at this size (about 28–29 mm): do not mix it with ASME takeoffs.</li>' : ''}
-<li>Gate valves: an EN series 14 or 15 valve is not a drop-in replacement for an ASME Class 150 valve; the spool length changes by ${g14 != null ? Math.abs(GV_A[i] - g14) : '—'} mm (series 14)${g15 ? ` or ${Math.abs(GV_A[i] - g15)} mm (series 15)` : ''}.</li><li>JIS valve face-to-face is not compared here.</li></ul></section>`; }
+${ga != null ? `<li>Gate valves: an EN series 14 or 15 valve is not a drop-in replacement for an ASME Class ${gc} valve; the spool length changes by ${Math.abs(ga - g14)} mm (series 14)${g15 ? ` or ${Math.abs(ga - g15)} mm (series 15)` : ''}. The two EN lengths are the usual PN10/PN16 ones; higher PN ratings can use other series.</li>` : ''}<li>JIS valve face-to-face is not compared here.</li></ul></section>`; }
 
-/* real bolt diameters (mm). Both flanges centred: hole centres are offset by half the bolt-circle difference; the smaller of
-   the two bolts still passes both holes while the offset is not more than (hole A + hole B)/2 - bolt. */
-const BD = {'1/2"': 12.7, '5/8"': 15.9, '3/4"': 19.05, '7/8"': 22.2, '1"': 25.4, '1-1/8"': 28.6, '1-1/4"': 31.75};
-const bmm = b => BD[b] ?? +b.slice(1);
-function mateResult(i) { const a = flgRow(mA, i), b = flgRow(mB, i); if (mA === mB) return [0, 'Same standard and class: they bolt together.'];
-  const n65 = i === 6 && (mA === 'pn16' || mB === 'pn16') ? ' DN65 PN16 flanges are also supplied with 4 holes: check the actual flange.' : '';
-  if (a[3] !== b[3]) return [2, `${a[3]} bolts against ${b[3]} bolts: the holes cannot all line up.${n65}`];
-  const dbc = Math.abs(a[2] - b[2]), off = dbc / 2, sm = bmm(a[4]) <= bmm(b[4]) ? a : b, lim = (a[5] + b[5]) / 2 - bmm(sm[4]);
-  const nums = `Bolt circles differ by ${f1(dbc)} mm (${f1(a[2])} vs ${f1(b[2])}), so each hole sits ${f1(off)} mm off its partner; an ${sm[4]} bolt allows about ${f1(Math.max(0, lim))} mm.`.replace('an M', 'an M').replace(/an (\d)/, 'a $1');
-  if (off > lim + .001) return [2, `${nums} The bolts will not pass.${n65}`];
-  if (lim - off < .5) return [2, `${nums} Almost nothing is left for hole and bolt-circle tolerances, so treat it as not fitting.${n65}`];
-  const chk = ' Also check the pressure rating, facing, gasket size and flange bore, and get the designer\'s approval before using this joint.', bolt = a[4] !== b[4] ? ` The smaller ${sm[4]} bolt must be used: check it gives enough bolt load.` : '';
-  if (dbc < .05) return [1, `Drilling matches: same ${f1(a[2])} mm bolt circle and ${a[3]} bolts.${bolt}${chk}`];
+/* Both flanges centred: hole centres are offset by half the bolt-circle difference; the smaller of the two bolts still
+   passes both holes while the offset is not more than (hole A + hole B)/2 - bolt. */
+function mateResult() { const a = flgRow(mA.k, mA.i), b = flgRow(mB.k, mB.i); const miss = [[mA, a], [mB, b]].filter(x => !x[1]).map(x => `${fName(x[0].k)} at ${SIZES[x[0].i][0]}" / DN${SIZES[x[0].i][1]}`);
+  if (miss.length) return [4, `${miss.join(' and ')}: not in this table, so there is nothing to compare.`];
+  const same = mA.i === mB.i, sz = same ? '' : ` These are two different pipe sizes (${SIZES[mA.i][0]}" and ${SIZES[mB.i][0]}"): even if the bolts pass, the bores and gasket faces do not match. A reducer or a reducing flange is the normal answer.`;
+  if (same && mA.k === mB.k) return [0, 'Same standard, size and rating: they bolt together.'];
+  const n65 = [mA, mB].some(m => m.i === 6 && (m.k === 'PN10' || m.k === 'PN16')) ? ' DN65 flanges in PN10 and PN16 are also supplied with 4 holes: check the actual flange.' : '';
+  if (a[3] !== b[3]) return [2, `${a[3]} bolts against ${b[3]} bolts: the holes cannot all line up.${n65}${sz}`];
+  const dbc = Math.abs(a[2] - b[2]), off = dbc / 2, sm = a[6] <= b[6] ? a : b, lim = (a[5] + b[5]) / 2 - sm[6];
+  const nums = `Bolt circles differ by ${f1(dbc)} mm (${f1(a[2])} vs ${f1(b[2])}), so each hole sits ${f1(off)} mm off its partner; ${sm[4][0] === 'M' ? 'an' : 'a'} ${sm[4]} bolt allows about ${f1(Math.max(0, lim))} mm.`;
+  if (off > lim + .001) return [2, `${nums} The bolts will not pass.${n65}${sz}`];
+  if (lim - off < .5) return [2, `${nums} Almost nothing is left for hole and bolt-circle tolerances, so treat it as not fitting.${n65}${sz}`];
+  const chk = ` Also check the facing, gasket size and flange bore, and get the designer's approval before using this joint.${sz}`, bolt = Math.abs(a[6] - b[6]) > .05 ? ` The smaller ${sm[4]} bolt must be used: check it gives enough bolt load.` : '';
+  if (!same) return [3, `${dbc < .05 ? `The drilling matches (${f1(a[2])} mm bolt circle, ${a[3]} bolts).` : `${nums} The bolts pass on paper.`}${bolt}${sz}`];
+  if (dbc < .05) return bolt || stdOf(mA.k) !== stdOf(mB.k) ? [1, `Drilling matches: same ${f1(a[2])} mm bolt circle and ${a[3]} bolts.${bolt}${chk}`] : [1, `Same drilling: ${f1(a[2])} mm bolt circle and ${a[3]} × ${a[4]} bolts in both ratings. The lower rating governs the joint, and raised face height and thickness can differ, so check the bolt length.`];
   if (off > lim * .5) return [3, `${nums} On paper the bolts just pass, but hole and bolt-circle tolerances can use up what is left.${bolt}${chk}`];
   return [1, `${nums} The bolts pass.${bolt}${chk}`]; }
-function overlay(i) { const a = flgRow(mA, i), b = flgRow(mB, i), R = Math.max(a[1], b[1]) / 2, s = 180 / R, cx = 200, cy = 200;
+function overlay() { const a = flgRow(mA.k, mA.i), b = flgRow(mB.k, mB.i), R = Math.max(a[1], b[1]) / 2, s = 180 / R, cx = 200, cy = 200;
   const ring = (x, col, dash) => `<circle cx="${cx}" cy="${cy}" r="${(x[1] / 2 * s).toFixed(1)}" fill="none" stroke="${col}" stroke-width="2" ${dash ? 'stroke-dasharray="6 4"' : ''}/>` + `<circle cx="${cx}" cy="${cy}" r="${(x[2] / 2 * s).toFixed(1)}" fill="none" stroke="${col}" stroke-width="1" stroke-dasharray="2 3" opacity=".7"/>` +
     Array.from({length: x[3]}, (_, k) => { const t = (k + .5) / x[3] * Math.PI * 2 - Math.PI / 2; return `<circle cx="${(cx + Math.cos(t) * x[2] / 2 * s).toFixed(1)}" cy="${(cy + Math.sin(t) * x[2] / 2 * s).toFixed(1)}" r="${(x[5] / 2 * s).toFixed(1)}" fill="${col}" fill-opacity=".28" stroke="${col}" stroke-width="1.5"/>`; }).join('');
-  return `<svg viewBox="0 0 400 400" role="img" aria-label="Both flange bolt patterns drawn to scale on top of each other">${ring(a, '#1E40AF')}${ring(b, '#dc2626', true)}<circle cx="${cx}" cy="${cy}" r="${(A_OD[i] / 2 * s).toFixed(1)}" fill="none" stroke="#64748b" stroke-width="1"/><text x="200" y="395" text-anchor="middle" font-size="12" fill="#475569">Drawn to scale · blue: ${esc(FLG[mA][0])} · red: ${esc(FLG[mB][0])}</text></svg>`; }
-function mateCard(i) {
-  if (!isPro()) return `<section class="sc-card"><h2>Will these flanges bolt together?</h2><p>Pick two flange standards and see the answer with both bolt patterns drawn on top of each other.</p><div class="sc-lock"><b>The mating checker is part of Pipe Ref Pro.</b><br><button type="button" data-unlock>Unlock with Pro</button></div></section>`;
-  const opt = sel => Object.entries(FLG).map(([k, [n]]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
-  const [v, t] = mateResult(i), a = flgRow(mA, i), b = flgRow(mB, i);
-  return `<section class="sc-card"><h2>Will these flanges bolt together? (${esc(SIZES[i][0])}" / DN${SIZES[i][1]})</h2><p>Bolt circle, bolt count and hole size compared, with both patterns drawn to scale.</p>
-<div class="sc-mate"><label>Flange A<select data-m="A">${opt(mA)}</select></label><label>Flange B<select data-m="B">${opt(mB)}</select></label></div>
-<div class="sc-verdict v${v === 3 ? 1 : v}"><b>${['Yes', 'Possible, with care', 'No', 'Not recommended'][v]}.</b> ${esc(t)}</div>
-<div class="sc-ov"><div>${overlay(i)}</div><table style="min-width:0"><thead><tr><th></th><th>A</th><th>B</th></tr></thead><tbody>
-<tr><th>Flange OD</th><td class="n">${a[1]}</td><td class="n">${b[1]}</td></tr><tr><th>Bolt circle</th><td class="n">${f1(a[2])}</td><td class="n">${f1(b[2])}</td></tr><tr><th>Bolts</th><td class="n">${a[3]} × ${a[4]}</td><td class="n">${b[3]} × ${b[4]}</td></tr><tr><th>Hole</th><td class="n">${f1(a[5])}</td><td class="n">${f1(b[5])}</td></tr></tbody></table></div></section>`; }
+  return `<svg viewBox="0 0 400 400" role="img" aria-label="Both flange bolt patterns drawn to scale on top of each other">${ring(a, '#1E40AF')}${ring(b, '#dc2626', true)}<text x="200" y="395" text-anchor="middle" font-size="12" fill="#475569">Drawn to scale · blue: A · red: B</text></svg>`; }
+function mateRate() { const a = rate(stdOf(mA.k), ratName(mA.k), dT), b = rate(stdOf(mB.k), ratName(mB.k), dT); if (a == null || b == null) return `<p class="sc-note">At ${dT} °C at least one of these flanges has no listed rating: do not use this joint at that temperature.</p>`;
+  const m = Math.min(a, b); return `<p class="sc-note"><b>Rating of this joint at ${dT} °C: ${f1(m)} bar</b>${Math.abs(a - b) < .05 ? '' : `, set by the weaker flange (${esc(fName(a < b ? mA.k : mB.k))})`}, carbon steel. Change the temperature in the ratings section below.</p>`; }
+function flangeCard() { const a = flgRow(mA.k, mA.i), b = flgRow(mB.k, mB.i), sz = m => `${SIZES[m.i][0]}" / DN${SIZES[m.i][1]}`;
+  const pick = (L, m) => `<fieldset><legend>Flange ${L}</legend><label>Standard<select data-mstd="${L}">${stdOpts(stdOf(m.k))}</select></label><label>Rating<select data-m="${L}">${ratOpts(stdOf(m.k), m.k)}</select></label><label>Size<select data-ms="${L}">${sizeOpts(m.i)}</select></label></fieldset>`;
+  const ra = rate(stdOf(mA.k), ratName(mA.k), dT), rb = rate(stdOf(mB.k), ratName(mB.k), dT);
+  const num = (h, x, y, d = f1) => { const [c, t] = diff(y, x); return `<tr><th>${h}</th><td class="n">${d(x)}</td><td class="n">${d(y)}</td><td class="n ${c}">${t || '—'}</td></tr>`; };
+  const eq = (h, x, y) => `<tr><th>${h}</th><td class="n">${x}</td><td class="n">${y}</td><td class="n ${x === y ? 'd0' : 'd2'}">${x === y ? 'same' : 'different'}</td></tr>`;
+  const body = a && b ? `<table class="sc-ab"><thead><tr><th></th><th>A: ${esc(a[0])}<br>${sz(mA)}</th><th>B: ${esc(b[0])}<br>${sz(mB)}</th><th>B − A</th></tr></thead><tbody>
+${num('Flange OD (mm)', a[1], b[1])}${num('Bolt circle (mm)', a[2], b[2])}${eq('Number of bolts', a[3], b[3])}${eq('Bolt size', a[4], b[4])}${num('Bolt hole (mm)', a[5], b[5])}${num('Pipe OD (mm)', OD_OF[stdOf(mA.k)][mA.i], OD_OF[stdOf(mB.k)][mB.i])}${num(`Rating at ${dT} °C (bar, carbon steel)`, ra, rb)}</tbody></table>` : '';
+  const [v, t] = mateResult();
+  const pro = isPro() ? `<h3 style="font-size:16px;margin:16px 0 6px">Will they bolt together?</h3><div class="sc-verdict v${v === 3 ? 1 : v}"><b>${['Yes', 'Possible, with care', 'No', 'Not recommended', 'No data'][v]}.</b> ${esc(t)}</div>${v === 0 || v === 1 || v === 3 ? mateRate() : ''}${a && b ? `<div class="sc-ov1">${overlay()}</div>` : ''}`
+    : `<div class="sc-lock" style="margin-top:14px"><b>Will they bolt together?</b><br>The answer with the reason, and both bolt patterns drawn to scale on top of each other, are part of Pipe Ref Pro.<br><button type="button" data-unlock>Unlock with Pro</button></div>`;
+  return `<section class="sc-card" id="scFlg"><h2>Compare two flanges</h2><p>For each flange choose the standard, then its rating and size. The size buttons at the top set both.</p>
+<div class="sc-mate">${pick('A', mA)}${pick('B', mB)}</div>
+${body || `<div class="sc-verdict v4"><b>No data.</b> ${esc(t)}</div>`}
+${a && b ? pro : ''}
+<p class="sc-note" style="margin-top:12px">Same dimensions, different names: PN10 to PN40 share one drilling up to DN80, and JIS 16K and 20K share one drilling at every size. IS 6392 drilling is not listed: most Indian process projects order ASME B16.5 flanges.</p></section>`; }
 function matCard() { const forms = ['All', 'Pipe', 'Forging', 'Fitting', 'Bolting', 'Plate'], rows = MAT.filter(r => matF === 'All' || r[0] === matF);
   return `<section class="sc-card"><h2>Material equivalents: ASTM vs EN vs IS vs JIS</h2><p>Nearest grades by chemistry and strength. They are <b>not identical</b>: impact testing, elevated-temperature properties and limits differ. Substitution needs the client's or code's approval.</p>
 <div class="sc-filter">${forms.map(f => `<button type="button" class="sc-pick-b" data-mf="${f}" aria-pressed="${f === matF}" style="font:inherit;font-size:13px;padding:5px 10px;border:1px solid var(--rule,#dce3ee);border-radius:999px;background:${f === matF ? 'var(--accent,#1E40AF)' : 'var(--sheet,#fff)'};color:${f === matF ? '#fff' : 'var(--ink)'};cursor:pointer">${f}</button>`).join('')}</div>
@@ -152,11 +228,11 @@ function matCard() { const forms = ['All', 'Pipe', 'Forging', 'Fitting', 'Boltin
 <p class="sc-note">IS shows a dash where there is no common Indian grade for that product; Indian process projects normally specify the ASTM grade.</p></section>`; }
 
 function render() { const i = si, [nps, dn] = SIZES[i];
-  P.innerHTML = `<div class="phead"><div><h1>Piping standards compared: ASME vs EN vs IS vs JIS</h1><p>Pick a size and see the same pipe, flange, elbow and gate valve in each standard side by side, with the differences that matter on site. Material equivalents below.</p></div></div>
+  P.innerHTML = `<div class="phead"><div><h1>Piping standards compared: ASME vs EN vs IS vs JIS</h1><p>Pick a size and see the same pipe, flange, elbow and gate valve in each standard side by side, with the differences that matter on site. Pressure-temperature ratings and material equivalents below.</p></div></div>
 <div class="sc-pick" role="group" aria-label="Size">${SIZES.map(([n, d], k) => `<button type="button" data-s="${k}" aria-pressed="${k === i}">${n}"</button>`).join('')}</div>
 <div class="sc-names"><div><span>ASME (NPS)</span><b>${nps}"</b></div><div><span>EN (DN)</span><b>DN ${dn}</b></div><div><span>IS (NB)</span><b>${dn} NB</b></div><div><span>JIS</span><b>${dn}A</b></div></div>
 <div class="sc-key"><span class="d0">same</span><span class="d1">differs ≤ 0.5 mm</span><span class="d2">differs &gt; 0.5 mm</span></div>
-${pipeCard(i)}${flangeCard(i)}${mateCard(i)}${fitCard(i)}${matCard()}
+${pipeCard(i)}${flangeCard()}${rateCard()}${fitCard(i)}${matCard()}
 <section class="sc-card"><h2>Rules of thumb</h2><ul class="sc-note" style="font-size:14px">
 <li><b>DN65 and DN125 are the traps:</b> ASME 73.0 / 141.3 mm against EN 76.1 / 139.7 mm. Never mix fittings or flanges across these.</li>
 <li><b>JIS has its own ODs below 350A</b> (for example 165.2 mm for 150A against 168.3 mm). From 350A up, JIS and ASME ODs match.</li>
@@ -166,6 +242,11 @@ ${pipeCard(i)}${flangeCard(i)}${mateCard(i)}${fitCard(i)}${matCard()}
 render();
 P.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
   if (b.hasAttribute('data-unlock')) { if (PRO) PRO.gate('Flange mating checker', 'The flange mating checker with to-scale overlay is part of Pipe Ref Pro. Pipe Ref Pro also adds:'); else if (window.openProSheet) window.openProSheet({title: 'Flange mating checker'}); return; }
-  if (b.dataset.s != null) { si = +b.dataset.s; render(); }
+  if (b.dataset.s != null) { si = mA.i = mB.i = +b.dataset.s; render(); }
+  else if (b.hasAttribute('data-use')) { const p = picks(); for (const m of [mA, mB]) if (p[stdOf(m.k)]) m.k = p[stdOf(m.k)]; render(); P.querySelector('#scFlg').scrollIntoView({behavior: 'smooth', block: 'start'}); }
+  else if (b.dataset.rg) { rg = b.dataset.rg; render(); }
   else if (b.dataset.mf) { matF = b.dataset.mf; render(); P.querySelector('[data-mf]')?.scrollIntoView({block: 'nearest'}); } });
-P.addEventListener('change', e => { const s = e.target.closest('select[data-m]'); if (!s) return; if (s.dataset.m === 'A') mA = s.value; else mB = s.value; render(); });
+P.addEventListener('change', e => { const r = e.target.closest('input[data-r]'); if (r) { const x = parseFloat(r.value), k = r.dataset.r; if (Number.isFinite(x)) { if (k === 'p') dP = Math.min(430, Math.max(0, x)); else dT = Math.min(450, Math.max(0, x)); } render(); return; }
+  const s = e.target.closest('select'); if (!s) return; const d = s.dataset;
+  if ('gc' in d) gc = s.value; else if (d.mstd) { const m = d.mstd === 'A' ? mA : mB; m.k = counterpart(m.k, s.value); } else if (d.m) (d.m === 'A' ? mA : mB).k = s.value; else if (d.ms) (d.ms === 'A' ? mA : mB).i = +s.value; else return;
+  render(); P.querySelector('gc' in d ? '[data-gc]' : d.mstd ? `[data-mstd="${d.mstd}"]` : d.m ? `[data-m="${d.m}"]` : `[data-ms="${d.ms}"]`)?.focus({preventScroll: true}); });
