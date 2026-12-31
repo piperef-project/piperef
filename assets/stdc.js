@@ -4,7 +4,7 @@
    Key dimensions only, compiled from public manufacturer and reference tables; always confirm against
    the current edition of each standard. */
 const P = document.getElementById('p-stdc');
-const VER = '20261230c';
+const VER = '20261231a';
 let PRO = null;
 const FREE_PREVIEW = /[?&]free=1/.test(location.search) || location.hash === '#free';
 const isPro = () => !FREE_PREVIEW && (!!window.__stdcPreviewPro || !!(PRO && PRO.active()));

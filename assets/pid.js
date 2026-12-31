@@ -6,6 +6,8 @@ if(!document.getElementById('pid-css')){const st=document.createElement('style')
 /* CAD and SVG downloads hidden for now (re-enable by removing this rule) */
 #p-pid [data-a="dxf"],#p-pid [data-a="dl"],#p-pid [data-a="cp"],#p-pid [data-x="dxf"],#p-pid .pd-dl small{display:none!important}
 #p-pid .pd-dl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px;padding:10px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--sheet)}#p-pid .pd-dl small{flex-basis:100%;color:var(--muted);font-size:12px}#p-pid .pd-dl span{font-size:13px}
+#p-pid .pd-pdf{flex:1 1 240px;display:grid;gap:2px}#p-pid .pd-pdf b{font-size:14.5px}#p-pid .pd-pdf span{color:var(--muted)}#p-pid a.pd-btn{display:inline-flex;align-items:center;text-decoration:none}#p-pid .pd-btn #pdDlN{margin:0;font-size:inherit}
+#p-pid .pd-fig{display:block;border:1px solid var(--rule);border-radius:12px;overflow:hidden;background:#fff}#p-pid .pd-fig img{display:block;width:100%;height:auto}
 #p-pid .pd-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0 14px}
 #p-pid .pd-chip{border:1px solid var(--rule-strong);background:var(--sheet);color:var(--ink-2);border-radius:99px;padding:6px 13px;font:inherit;font-size:13px;font-weight:550;cursor:pointer}
 #p-pid .pd-chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent,#fff)}
@@ -242,11 +244,11 @@ VV('Damper / louver','Flow control in ducts and stacks (air, flue gas).',`<path 
 {c:'inst',n:'Hand switch / push button',d:'Operator switch (HS), for example local start/stop or ESD push button.',vb:eq,s:bub('HS','101')},
 {c:'inst',n:'Instrument air supply',d:'Air supply to an actuator or positioner, often marked IA with the pressure.',vb:'0 0 120 50',s:`<path class="tn" d="M6 26H90"/><path class="f" d="M84 21L94 26L84 31Z" stroke="none"/><text class="ts" x="6" y="16">IA</text>`},
 {c:'inst',n:'Signal converter (I/P)',d:'Converts a current signal to a pneumatic one (PY, FY, ...). Converter function noted beside the bubble.',vb:eq,s:bub('FY','101')+`<text class="ts" x="80" y="22">I/P</text>`},
-{c:'inst',n:'Restriction / test point',d:'Pressure test point (PP) or sampling point for portable instruments.',vb:'0 0 100 70',s:`<path d="M4 54H96M50 54V36"/><circle class="w" cx="50" cy="28" r="8"/><text class="ts" x="62" y="32">PP</text>`},
+{c:'inst',n:'Pressure test point',d:'Pressure test point (PP) or sampling point for portable instruments.',vb:'0 0 100 70',s:`<path d="M4 54H96M50 54V36"/><circle class="w" cx="50" cy="28" r="8"/><text class="ts" x="62" y="32">PP</text>`},
 /* more flow elements */
 {c:'flow',n:'Coriolis flowmeter',d:'Mass flowmeter measuring the twist of vibrating tubes; also gives density.',vb:'0 0 120 64',s:`<path class="th" d="M4 40H34M86 40H116"/><path d="M34 40Q34 8 60 8Q86 8 86 40"/><path d="M42 40Q42 18 60 18Q78 18 78 40"/><text class="ts" x="60" y="56" text-anchor="middle">CORIOLIS</text>`},
 {c:'flow',n:'Ultrasonic flowmeter',d:'Transit-time or Doppler meter; can be clamp-on.',vb:'0 0 120 64',s:`<path class="th" d="M4 32H116"/><path class="tn" d="M44 14L76 50"/><rect x="38" y="6" width="12" height="10"/><rect x="70" y="48" width="12" height="10"/>`},
-{c:'flow',n:'Averaging pitot tube',d:'Multi-port pitot (annubar) across the pipe; low pressure loss on large lines.',vb:'0 0 120 64',s:`<path class="th" d="M4 40H116"/><path d="M60 10V58"/>`+[24,34,46,58].map(y=>`<circle class="f" cx="60" cy="${y+10}" r="2"/>`).join('')},
+{c:'flow',n:'Averaging pitot tube',d:'Multi-port pitot (annubar) across the pipe; low pressure loss on large lines.',vb:'0 0 120 64',s:`<path class="th" d="M4 40H116"/><path d="M60 10V58"/>`+[30,36,44,50].map(y=>`<circle class="f" cx="60" cy="${y}" r="2"/>`).join('')},
 {c:'flow',n:'Thermal mass flowmeter',d:'Measures gas mass flow from heat carried away from a heated sensor.',vb:'0 0 120 64',s:`<path class="th" d="M4 32H40M80 32H116"/><rect x="40" y="16" width="40" height="32"/><text class="ts" x="60" y="36" text-anchor="middle">TMF</text>`},
 {c:'flow',n:'Wedge / target meter',d:'Differential-pressure meter with a wedge or a target; dirty and viscous fluids.',vb:'0 0 120 64',s:`<path class="th" d="M4 32H116"/><path class="f" d="M52 20H68L60 30Z" stroke="none"/><path class="tn" d="M50 20H70"/>`},
 {c:'flow',n:'Flow straightener / conditioner',d:'Vanes or perforated plate upstream of a meter that remove swirl.',vb:'0 0 120 64',s:`<path class="th" d="M4 32H40M80 32H116"/><rect x="40" y="18" width="40" height="28"/><path class="tn" d="M40 25H80M40 32H80M40 39H80"/>`},
@@ -406,18 +408,22 @@ window.__pid={S,dxf,flatten,sheetSvg};
 let CUR=(()=>{try{return store.get('pid_c','all')||'all'}catch(e){return 'all'}})(),Q='';
 const visible=()=>{const q=Q.trim().toLowerCase(),ord=k=>CAT.findIndex(c=>c[0]===k);return S.map((o,i)=>({...o,i})).filter(o=>(CUR==='all'||o.c===CUR)&&(!q||(o.n+' '+o.d+' '+o.c).toLowerCase().includes(q))).sort((a,b)=>ord(a.c)-ord(b.c)||a.i-b.i);};
 const setTitle=()=>{const t=P.querySelector('#pdDlN');if(t)t.textContent=visible().length;};
+const HEAD={lines:'P&amp;ID line symbols',valves:'P&amp;ID valve symbols',act:'Control, actuated and safety valve symbols',fit:'Pipe fitting and special item symbols',inst:'P&amp;ID instrument symbols',flow:'Flow and level element symbols',equip:'P&amp;ID equipment symbols',fire:'Fire and safety symbols',draw:'Drawing connectors and notes'};
+const PDF='assets/pid-symbols-legend.pdf',PIC='assets/img/pid-symbols-legend.webp';
 function grid(){
  const list=visible();
  const secs=CAT.filter(c=>list.some(o=>o.c===c[0]));
- return secs.length?secs.map(([k,l])=>`<section class="pd-sec"><h2>${l}</h2><div class="pd-grid">${list.filter(o=>o.c===k).map(o=>`<button class="pd-card" type="button" data-i="${o.i}"><div class="pd-sym">${svgOf(o)}</div><b>${esc(o.n)}</b><span>${esc(o.d.split('. ')[0].replace(/\.$/,''))}.</span></button>`).join('')}</div></section>`).join('')
+ return secs.length?secs.map(([k,l])=>`<section class="pd-sec"><h2>${HEAD[k]||l}</h2><div class="pd-grid">${list.filter(o=>o.c===k).map(o=>`<button class="pd-card" type="button" data-i="${o.i}"><div class="pd-sym">${svgOf(o)}</div><b>${esc(o.n)}</b><span>${esc(o.d.split('. ')[0].replace(/\.$/,''))}.</span></button>`).join('')}</div></section>`).join('')
   :`<p class="pd-empty">No symbol matches “${esc(Q)}”. Try a shorter word, like “valve” or “pump”.</p>`;}
 function render(){
  const count=k=>k==='all'?S.length:S.filter(o=>o.c===k).length;
  P.innerHTML=`<div class="phead"><div><h1>P&amp;ID symbols</h1><p>Over 200 common P&amp;ID legend symbols for lines, valves, fittings, instruments, equipment and fire &amp; safety, with ISA-5.1 tag letters, abbreviations and the line number format. Click a symbol for details or to download it as a PNG image.</p></div></div>
  <div class="pd-bar" role="toolbar" aria-label="Symbol groups">${[['all','All'],...CAT].map(([k,l])=>`<button class="pd-chip" type="button" data-c="${k}" aria-pressed="${CUR===k}">${l} <small>${count(k)}</small></button>`).join('')}
   <input class="pd-q" id="pdQ" type="search" placeholder="Search symbols, e.g. check valve, PSV, pump" aria-label="Search symbols" value="${esc(Q)}"></div>
- <div class="pd-dl" role="group" aria-label="Download symbols"><span>Download the <b id="pdDlN">${visible().length}</b> symbols shown:</span><button class="pd-btn pri" type="button" data-x="dxf">DXF block library (AutoCAD)</button><button class="pd-btn" type="button" data-x="png">PNG legend sheet</button><small>DXF opens in AutoCAD, BricsCAD and MicroStation; each symbol is a named block. Use Save As there to get a DWG.</small></div>
+ <div class="pd-dl" role="group" aria-label="Download symbols"><div class="pd-pdf"><b>Free P&amp;ID symbols PDF</b><span>All ${S.length} symbols on one A3 sheet, printed on both sides.</span></div><a class="pd-btn pri" href="${PDF}" target="_blank" rel="noopener">Open PDF</a><button class="pd-btn" type="button" data-x="png">PNG of the <span id="pdDlN">${visible().length}</span> symbols shown</button><button class="pd-btn pri" type="button" data-x="dxf">DXF block library (AutoCAD)</button><small>DXF opens in AutoCAD, BricsCAD and MicroStation; each symbol is a named block. Use Save As there to get a DWG.</small></div>
  <div id="pdGrid">${grid()}</div>
+ <section class="pd-sec"><h2>Printable P&amp;ID symbols chart</h2><p>Side 1 covers lines, valves and fittings. Side 2 covers instruments, equipment, fire and safety. Print at A3 for easy reading.</p>
+  <a class="pd-fig" href="${PDF}" target="_blank" rel="noopener"><img src="${PIC}" width="1600" height="1131" loading="lazy" alt="P&amp;ID symbols chart: line, valve, control valve, safety valve and pipe fitting symbols with their names"></a></section>
  <section class="pd-sec"><h2>Instrument tag letters (ISA-5.1)</h2><p>A tag is the measured variable (first letter), optional modifier, then the functions. Example: <b>LAHH</b> = level, alarm, high-high.</p>
   <div class="pd-cols"><div class="pd-box2"><h3 style="margin:0 0 6px;font-size:14px">First letter: measured variable</h3><table class="pd-t"><tbody>${FIRST.map(([a,b,c])=>`<tr><td>${a}</td><td>${b}${c?`<br><small style="color:var(--muted)">${esc(c)}</small>`:''}</td></tr>`).join('')}</tbody></table></div>
   <div class="pd-box2"><h3 style="margin:0 0 6px;font-size:14px">Succeeding letters: function</h3><table class="pd-t"><tbody>${NEXT.map(([a,b,c])=>`<tr><td>${a}</td><td>${b}${c?`<br><small style="color:var(--muted)">${esc(c)}</small>`:''}</td></tr>`).join('')}</tbody></table>
